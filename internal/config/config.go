@@ -1,0 +1,122 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const (
+	ModeUnset    = ""
+	ModeNone     = "none"
+	ModePassword = "password"
+	ModeTOTP     = "totp"
+)
+
+type TLS struct {
+	CertFile string `json:"certFile,omitempty"`
+	KeyFile  string `json:"keyFile,omitempty"`
+}
+
+type Web struct {
+	Enabled bool   `json:"enabled"`
+	Listen  string `json:"listen"`
+	Port    int    `json:"port"`
+	TLS     TLS    `json:"tls"`
+}
+
+type Auth struct {
+	Mode         string `json:"mode"`
+	PasswordHash string `json:"passwordHash,omitempty"`
+	TOTPSecret   string `json:"totpSecret,omitempty"`
+}
+
+type Config struct {
+	Web  Web  `json:"web"`
+	Auth Auth `json:"auth"`
+}
+
+func Default() *Config {
+	return &Config{
+		Web: Web{
+			Enabled: false,
+			Listen:  "127.0.0.1",
+			Port:    25580,
+		},
+	}
+}
+
+func DataDir() (string, error) {
+	if v := os.Getenv("MSM_DATA_DIR"); v != "" {
+		return v, nil
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "MSM"), nil
+}
+
+func DefaultPath() (string, error) {
+	dir, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.json"), nil
+}
+
+func Load(path string) (*Config, error) {
+	cfg := Default()
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return cfg, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, cfg); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	if cfg.Web.Listen == "" {
+		cfg.Web.Listen = "127.0.0.1"
+	}
+	if cfg.Web.Port == 0 {
+		cfg.Web.Port = 25580
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func (c *Config) Validate() error {
+	switch c.Auth.Mode {
+	case ModeUnset, ModeNone, ModePassword, ModeTOTP:
+	default:
+		return fmt.Errorf("unknown auth mode %q", c.Auth.Mode)
+	}
+	if c.Web.Port < 1 || c.Web.Port > 65535 {
+		return fmt.Errorf("invalid web port %d", c.Web.Port)
+	}
+	return nil
+}
+
+func (c *Config) Save(path string) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
