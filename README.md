@@ -123,4 +123,6 @@ python3 scripts/fonts.py \
 
 ## 许可
 
-项目使用 GPL-3.0，见 [LICENSE](LICENSE)。第三方组件与字体许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目使用 GPL-3.0授权
+
+本项目使用 Noto Sans CJK、Maple Mono 并遵循其 OFL-1.1 协议
