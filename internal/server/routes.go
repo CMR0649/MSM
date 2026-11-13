@@ -46,6 +46,10 @@ func (a *App) handleAuthState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
+		writeErr(w, http.StatusForbidden, "local_required", "远程访问只能在本地窗口修改")
+		return
+	}
 	var req struct {
 		Enabled bool   `json:"enabled"`
 		Listen  string `json:"listen"`
@@ -73,21 +77,18 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
 	}
-	restartRequired := a.shell != "desktop"
-	if a.shell == "desktop" {
-		a.StopWeb()
-		if req.Enabled {
-			if err := a.StartWeb(); err != nil {
-				writeErr(w, http.StatusBadGateway, "listen_failed", err.Error())
-				return
-			}
+	a.StopWeb()
+	if req.Enabled {
+		if err := a.StartWeb(); err != nil {
+			writeErr(w, http.StatusBadGateway, "listen_failed", err.Error())
+			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"restartRequired": restartRequired})
+	writeJSON(w, http.StatusOK, map[string]bool{"restartRequired": false})
 }
 
 func (a *App) handleReinitialize(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !a.auth.IsLocal(r) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口重新初始化")
 		return
 	}
@@ -95,6 +96,8 @@ func (a *App) handleReinitialize(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "reset_failed", err.Error())
 		return
 	}
+	sid := a.auth.CreateSession(true)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
 	writeJSON(w, http.StatusOK, a.auth.State(r))
 }
 
@@ -157,13 +160,14 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "setup_failed", err.Error())
 		return
 	}
-	sid := a.auth.CreateSession(false)
+	local := a.shell == "desktop" && auth.IsLoopback(r)
+	sid := a.auth.CreateSession(local)
 	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
 	writeJSON(w, http.StatusOK, a.auth.State(r))
 }
 
 func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
-	if !a.auth.IsLocal(r) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "初始化只能在本地窗口完成")
 		return false
 	}
@@ -175,6 +179,10 @@ func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
+		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
+		return
+	}
 	var req struct {
 		Mode            string `json:"mode"`
 		CurrentPassword string `json:"currentPassword"`
@@ -195,6 +203,10 @@ func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleTOTPBegin(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
+		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
+		return
+	}
 	secret, url, err := a.auth.BeginTOTP()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "totp", err.Error())
@@ -244,7 +256,7 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || a.openExternal == nil {
+	if a.shell != "desktop" || a.openExternal == nil || !auth.IsLoopback(r) {
 		writeErr(w, http.StatusNotFound, "not_available", "仅本地窗口可用")
 		return
 	}
@@ -255,11 +267,12 @@ func (a *App) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const github = "https://github.com/CMR0649/MSM"
-	if req.URL != github {
+	const aegis = "https://github.com/beemdevelopment/Aegis/releases"
+	if req.URL != github && req.URL != aegis {
 		writeErr(w, http.StatusBadRequest, "invalid_url", "不允许的地址")
 		return
 	}
-	if err := a.openExternal(github); err != nil {
+	if err := a.openExternal(req.URL); err != nil {
 		writeErr(w, http.StatusInternalServerError, "open_failed", err.Error())
 		return
 	}

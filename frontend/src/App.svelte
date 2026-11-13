@@ -49,6 +49,13 @@
   })
 
   $effect(() => {
+    if (app.meta?.shell !== 'desktop') return
+    const prevent = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener('contextmenu', prevent, true)
+    return () => document.removeEventListener('contextmenu', prevent, true)
+  })
+
+  $effect(() => {
     const meta = app.meta
     if (!meta) return
     const path = router.path

@@ -181,6 +181,7 @@
       </div>
     </section>
 
+    {#if shell === 'desktop'}
     <section class="card section">
       <div class="section-head"><h2>远程访问</h2></div>
       <Toggle label="启用 Web UI" bind:checked={webEnabled} onchange={onWebToggle} />
@@ -208,6 +209,7 @@
         <Button variant="primary" loading={savingWeb} disabled={!canSave} onclick={saveWeb}>保存</Button>
       </div>
     </section>
+    {/if}
 
     <section class="card section">
       <div class="section-head"><h2>关于</h2></div>

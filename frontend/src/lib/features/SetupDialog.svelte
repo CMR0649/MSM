@@ -5,6 +5,7 @@
   import Icon from '$lib/components/Icon.svelte'
   import TextField from '$lib/components/TextField.svelte'
   import { api } from '$lib/api/client'
+  import { app } from '$lib/stores/app.svelte'
   import { errorMessage } from '$lib/format'
 
   type Mode = 'password' | 'totp' | 'none'
@@ -49,6 +50,20 @@
       qr = await QRCode.toDataURL(res.url, { width: 160, margin: 1 })
     } catch (err) {
       error = errorMessage(err)
+    }
+  }
+
+  const aegisURL = 'https://github.com/beemdevelopment/Aegis/releases'
+
+  async function openAegis() {
+    if (app.meta?.shell === 'desktop') {
+      try {
+        await api.openExternal(aegisURL)
+      } catch (err) {
+        error = errorMessage(err)
+      }
+    } else {
+      window.open(aegisURL, '_blank', 'noopener,noreferrer')
     }
   }
 
@@ -145,6 +160,9 @@
             <TextField label="6 位验证码" bind:value={code} inputmode="numeric" maxlength={6} autocomplete="one-time-code" />
           </div>
         </div>
+        <button type="button" class="authenticator" onclick={openAegis}>
+          没有身份验证器应用？点击此处获取
+        </button>
       {:else}
         <p class="muted">正在生成密钥…</p>
       {/if}
@@ -220,6 +238,15 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .authenticator {
+    align-self: flex-start;
+    font-size: 11.5px;
+    color: var(--accent);
+    text-align: left;
+  }
+  .authenticator:hover {
+    text-decoration: underline;
   }
   .secret {
     font-size: 11px;

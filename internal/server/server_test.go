@@ -131,6 +131,7 @@ func TestOpenExternalDesktopOnly(t *testing.T) {
 	})
 	body := strings.NewReader(`{"url":"https://github.com/CMR0649/MSM"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/system/open", body)
+	req.RemoteAddr = "127.0.0.1:1234"
 	rec := httptest.NewRecorder()
 	app.handleOpenExternal(rec, req)
 	if rec.Code != http.StatusOK {
@@ -138,6 +139,13 @@ func TestOpenExternalDesktopOnly(t *testing.T) {
 	}
 	if opened != "https://github.com/CMR0649/MSM" {
 		t.Fatalf("opened = %q", opened)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/system/open", strings.NewReader(`{"url":"https://github.com/beemdevelopment/Aegis/releases"}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	app.handleOpenExternal(rec, req)
+	if rec.Code != http.StatusOK || opened != "https://github.com/beemdevelopment/Aegis/releases" {
+		t.Fatalf("aegis status = %d, opened = %q", rec.Code, opened)
 	}
 
 	app.shell = "web"
@@ -149,24 +157,28 @@ func TestOpenExternalDesktopOnly(t *testing.T) {
 	}
 }
 
-func TestSetupRequiresLocalSession(t *testing.T) {
-	ts, _, client := newTestClient(t)
-	res, err := client.Get(ts.URL + "/api/v1/meta")
-	if err != nil {
-		t.Fatal(err)
+func TestSetupRejectsRemote(t *testing.T) {
+	app := New(config.Default(), filepath.Join(t.TempDir(), "config.json"), "desktop", "")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"mode":"none"}`))
+	req.RemoteAddr = "192.0.2.1:1234"
+	rec := httptest.NewRecorder()
+	app.handleSetup(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 from non-loopback, got %d", rec.Code)
 	}
-	res.Body.Close()
-	csrf := csrfFor(t, client.Jar.(*cookiejar.Jar), ts.URL)
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/auth/setup", strings.NewReader(`{"mode":"none"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-MSM-CSRF", csrf)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
+}
+
+func TestSetupAllowsLoopbackWithoutSession(t *testing.T) {
+	app := New(config.Default(), filepath.Join(t.TempDir(), "config.json"), "desktop", "")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"mode":"none"}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	rec := httptest.NewRecorder()
+	app.handleSetup(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("loopback setup status = %d: %s", rec.Code, rec.Body.String())
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected 403 without local session, got %d", res.StatusCode)
+	if app.Config().Auth.Mode != config.ModeNone {
+		t.Fatalf("mode = %q", app.Config().Auth.Mode)
 	}
 }
 
@@ -279,5 +291,63 @@ func TestUpdateWebStartsListener(t *testing.T) {
 	if res, err := http.Get(webURL); err == nil {
 		res.Body.Close()
 		t.Fatal("web listener still running after disable")
+	}
+}
+
+func TestReinitializeAllowsLoopbackWithoutSession(t *testing.T) {
+	app := New(config.Default(), filepath.Join(t.TempDir(), "config.json"), "desktop", "")
+	if err := app.Auth().Setup(config.ModePassword, "password123", ""); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/web/reinitialize", strings.NewReader(`{}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	rec := httptest.NewRecorder()
+	app.handleReinitialize(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reinitialize status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if app.Config().Auth.Mode != config.ModeUnset {
+		t.Fatalf("mode = %q", app.Config().Auth.Mode)
+	}
+}
+
+func TestReinitializeCreatesLocalSession(t *testing.T) {
+	cfg := config.Default()
+	app := New(cfg, filepath.Join(t.TempDir(), "config.json"), "desktop", "")
+	if err := app.Auth().Setup(config.ModePassword, "password123", ""); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+
+	res, err := client.Get(ts.URL + "/api/v1/meta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	csrf := csrfFor(t, jar, ts.URL)
+
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/web/reinitialize", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-MSM-CSRF", csrf)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("reinitialize status = %d", res.StatusCode)
+	}
+
+	res, err = client.Get(ts.URL + "/api/v1/meta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(body), `"local":true`) || !strings.Contains(string(body), `"needsSetup":true`) {
+		t.Fatalf("meta after reinit = %s", body)
 	}
 }

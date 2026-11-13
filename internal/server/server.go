@@ -71,9 +71,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", a.handleLogout)
 	mux.HandleFunc("POST /api/v1/auth/configure", a.require(a.handleConfigure))
 	mux.HandleFunc("POST /api/v1/auth/totp/begin", a.require(a.handleTOTPBegin))
-	mux.HandleFunc("POST /api/v1/settings/web", a.require(a.handleUpdateWeb))
-	mux.HandleFunc("POST /api/v1/web/reinitialize", a.require(a.handleReinitialize))
-	mux.HandleFunc("POST /api/v1/system/open", a.require(a.handleOpenExternal))
+	mux.HandleFunc("POST /api/v1/settings/web", a.handleUpdateWeb)
+	mux.HandleFunc("POST /api/v1/web/reinitialize", a.handleReinitialize)
+	mux.HandleFunc("POST /api/v1/system/open", a.handleOpenExternal)
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
 
 	mux.HandleFunc("GET /api/v1/servers", a.require(a.handleServers))
