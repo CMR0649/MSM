@@ -188,7 +188,7 @@
         <TextField label="监听地址" bind:value={listen} />
         <TextField label="端口" bind:value={port} inputmode="numeric" />
       </div>
-      {#if shell === 'desktop'}
+      {#if shell === 'desktop' && (webEnabled || currentMode !== '')}
         <div class="row auth-row">
           <span class="row-label">访问验证</span>
           <span class="mode-value">{modeLabel[currentMode] ?? currentMode}</span>
