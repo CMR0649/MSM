@@ -1,0 +1,17 @@
+/bin/
+/.tmp/
+/.gopath/
+/.gocache/
+/.pnpm-store/
+/frontend/node_modules/
+/frontend/.npm-cache/
+/frontend/.xdg/
+/frontend/.pnpm-store/
+/frontend/.tmp/
+/frontend/.shot*.mjs
+/frontend/.final.mjs
+/frontend/.totp.mjs
+/frontend/.interact.mjs
+/frontend/.mobile.mjs
+/frontend/.responsive.mjs
+*.log

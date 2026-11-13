@@ -1,0 +1,116 @@
+import type {
+  ApiErrorBody,
+  AuthState,
+  ConsoleLine,
+  Meta,
+  MetricPoint,
+  Server,
+} from './types'
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+function cookie(name: string): string {
+  const prefix = name + '='
+  for (const part of document.cookie.split(';')) {
+    const item = part.trim()
+    if (item.startsWith(prefix)) return decodeURIComponent(item.slice(prefix.length))
+  }
+  return ''
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  retry = true,
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers['X-MSM-CSRF'] = cookie('msm_csrf')
+  }
+  const res = await fetch('/api/v1' + path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  let data: unknown = null
+  try {
+    data = await res.json()
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) {
+    const err = (data ?? {}) as ApiErrorBody
+    const code = err.error?.code ?? 'http_' + res.status
+    const message = err.error?.message ?? res.statusText
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('msm:unauthorized'))
+    }
+    if (res.status === 403 && code === 'csrf' && retry) {
+      // The CSRF cookie can disappear after a browser restart; fetch meta once
+      // to get a fresh one and retry the request.
+      await api.meta().catch(() => null)
+      return request<T>(method, path, body, false)
+    }
+    throw new ApiError(res.status, code, message)
+  }
+  return data as T
+}
+
+export const api = {
+  meta: () => request<Meta>('GET', '/meta'),
+  authState: () => request<AuthState>('GET', '/auth/state'),
+
+  login: (payload: { password?: string; code?: string }) =>
+    request<AuthState>('POST', '/auth/login', payload),
+  logout: () => request<{ ok: boolean }>('POST', '/auth/logout', {}),
+  setup: (payload: { mode: string; password?: string; code?: string }) =>
+    request<AuthState>('POST', '/auth/setup', payload),
+  setupTOTP: () => request<{ secret: string; url: string }>('POST', '/auth/setup/totp', {}),
+  configure: (payload: {
+    mode: string
+    currentPassword?: string
+    currentCode?: string
+    password?: string
+    totpCode?: string
+  }) => request<AuthState>('POST', '/auth/configure', payload),
+  beginTOTP: () => request<{ secret: string; url: string }>('POST', '/auth/totp/begin', {}),
+  clearSessions: () => request<AuthState>('DELETE', '/auth/sessions'),
+
+  servers: () => request<{ servers: Server[] }>('GET', '/servers'),
+  server: (id: string) => request<Server>('GET', `/servers/${encodeURIComponent(id)}`),
+  metrics: (id: string, range: string) =>
+    request<{ range: string; points: MetricPoint[] }>(
+      'GET',
+      `/servers/${encodeURIComponent(id)}/metrics?range=${encodeURIComponent(range)}`,
+    ),
+  console: (id: string, limit = 50) =>
+    request<{ lines: ConsoleLine[] }>(
+      'GET',
+      `/servers/${encodeURIComponent(id)}/console?limit=${limit}`,
+    ),
+  power: (id: string, action: 'start' | 'stop' | 'restart') =>
+    request<Server>('POST', `/servers/${encodeURIComponent(id)}/power`, { action }),
+  createServer: (payload: {
+    name: string
+    core: string
+    version: string
+    port: number
+    memoryMB: number
+  }) => request<Server>('POST', '/servers', payload),
+
+  updateWeb: (payload: { enabled: boolean; listen: string; port: number }) =>
+    request<{ restartRequired: boolean }>('POST', '/settings/web', payload),
+}

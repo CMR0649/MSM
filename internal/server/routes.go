@@ -1,0 +1,264 @@
+package server
+
+import (
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/CMR0649/MSM/internal/auth"
+	"github.com/CMR0649/MSM/internal/version"
+)
+
+type metaResponse struct {
+	Version string      `json:"version"`
+	Commit  string      `json:"commit"`
+	Shell   string      `json:"shell"`
+	Dev     bool        `json:"dev"`
+	Auth    auth.State  `json:"auth"`
+	Web     webSettings `json:"web"`
+}
+
+type webSettings struct {
+	Enabled bool   `json:"enabled"`
+	Listen  string `json:"listen"`
+	Port    int    `json:"port"`
+}
+
+func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, metaResponse{
+		Version: version.Version,
+		Commit:  version.Commit,
+		Shell:   a.shell,
+		Dev:     a.devURL != "",
+		Auth:    a.auth.State(r),
+		Web: webSettings{
+			Enabled: a.cfg.Web.Enabled,
+			Listen:  a.cfg.Web.Listen,
+			Port:    a.cfg.Web.Port,
+		},
+	})
+}
+
+func (a *App) handleAuthState(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.auth.State(r))
+}
+
+func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool   `json:"enabled"`
+		Listen  string `json:"listen"`
+		Port    int    `json:"port"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Port < 1 || req.Port > 65535 {
+		writeErr(w, http.StatusBadRequest, "invalid_port", "端口需要在 1–65535 之间")
+		return
+	}
+	listen := strings.TrimSpace(req.Listen)
+	if listen == "" {
+		listen = "127.0.0.1"
+	}
+	a.cfg.Web.Enabled = req.Enabled
+	a.cfg.Web.Listen = listen
+	a.cfg.Web.Port = req.Port
+	if err := a.cfg.Save(a.cfgPath); err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"restartRequired": true})
+}
+
+func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	ip := clientIP(r)
+	if !a.auth.Allow(ip) {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "尝试次数过多，请稍后再试")
+		return
+	}
+	if !a.auth.VerifyLogin(req.Password, req.Code) {
+		writeErr(w, http.StatusUnauthorized, "invalid_credentials", "验证失败")
+		return
+	}
+	a.auth.ResetAttempts(ip)
+	sid := a.auth.CreateSession(false)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
+	writeJSON(w, http.StatusOK, a.auth.State(r))
+}
+
+func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(auth.CookieSession); err == nil {
+		a.auth.DeleteSession(c.Value)
+	}
+	http.SetCookie(w, auth.ClearSessionCookie())
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) handleSetupTOTP(w http.ResponseWriter, r *http.Request) {
+	if !a.setupGuard(w, r) {
+		return
+	}
+	secret, url, err := a.auth.BeginTOTP()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "totp", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "url": url})
+}
+
+func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
+	if !a.setupGuard(w, r) {
+		return
+	}
+	var req struct {
+		Mode     string `json:"mode"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := a.auth.Setup(req.Mode, req.Password, req.Code); err != nil {
+		writeErr(w, http.StatusBadRequest, "setup_failed", err.Error())
+		return
+	}
+	sid := a.auth.CreateSession(false)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
+	writeJSON(w, http.StatusOK, a.auth.State(r))
+}
+
+func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
+	if !auth.IsLoopback(r) {
+		writeErr(w, http.StatusForbidden, "loopback_required", "初始化只能在本机完成")
+		return false
+	}
+	if !a.auth.State(r).NeedsSetup {
+		writeErr(w, http.StatusConflict, "already_initialized", "已经完成初始化")
+		return false
+	}
+	return true
+}
+
+func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Mode            string `json:"mode"`
+		CurrentPassword string `json:"currentPassword"`
+		CurrentCode     string `json:"currentCode"`
+		Password        string `json:"password"`
+		TOTPCode        string `json:"totpCode"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := a.auth.Configure(req.Mode, req.CurrentPassword, req.CurrentCode, req.Password, req.TOTPCode); err != nil {
+		writeErr(w, http.StatusBadRequest, "configure_failed", err.Error())
+		return
+	}
+	sid := a.auth.CreateSession(false)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
+	writeJSON(w, http.StatusOK, a.auth.State(r))
+}
+
+func (a *App) handleTOTPBegin(w http.ResponseWriter, r *http.Request) {
+	secret, url, err := a.auth.BeginTOTP()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "totp", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "url": url})
+}
+
+func (a *App) handleClearSessions(w http.ResponseWriter, r *http.Request) {
+	a.auth.ClearSessions()
+	sid := a.auth.CreateSession(false)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
+	writeJSON(w, http.StatusOK, a.auth.State(r))
+}
+
+func (a *App) handleServers(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"servers": a.store.List()})
+}
+
+func (a *App) handleServer(w http.ResponseWriter, r *http.Request) {
+	srv, ok := a.store.Get(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "not_found", "服务器不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, srv)
+}
+
+func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string `json:"name"`
+		Core     string `json:"core"`
+		Version  string `json:"version"`
+		Port     int    `json:"port"`
+		MemoryMB int    `json:"memoryMB"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	srv, err := a.store.Create(req.Name, req.Core, req.Version, req.Port, req.MemoryMB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, srv)
+}
+
+func (a *App) handlePower(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	srv, err := a.store.Power(r.PathValue("id"), req.Action)
+	if err != nil {
+		writeErr(w, http.StatusConflict, "power_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, srv)
+}
+
+func (a *App) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	rng := r.URL.Query().Get("range")
+	points, err := a.store.Metrics(r.PathValue("id"), rng)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "服务器不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"range": rng, "points": points})
+}
+
+func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
+	limit := 50
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			limit = n
+		}
+	}
+	lines, err := a.store.Console(r.PathValue("id"), limit)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "服务器不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}

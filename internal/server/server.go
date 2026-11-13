@@ -1,0 +1,285 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CMR0649/MSM/internal/auth"
+	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/mock"
+	"github.com/CMR0649/MSM/internal/web"
+)
+
+type App struct {
+	cfg     *config.Config
+	cfgPath string
+	auth    *auth.Manager
+	store   *mock.Store
+	hub     *hub
+	shell   string
+	devURL  string
+
+	localMu     sync.Mutex
+	localTokens map[string]time.Time
+}
+
+func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
+	a := &App{
+		cfg:         cfg,
+		cfgPath:     cfgPath,
+		auth:        auth.NewManager(cfg, cfgPath),
+		store:       mock.NewStore(),
+		hub:         newHub(),
+		shell:       shell,
+		devURL:      devURL,
+		localTokens: make(map[string]time.Time),
+	}
+	a.store.SetOnChange(func(ev mock.Event) {
+		a.hub.broadcast(ev)
+	})
+	return a
+}
+
+func (a *App) Auth() *auth.Manager    { return a.auth }
+func (a *App) Config() *config.Config { return a.cfg }
+
+func (a *App) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/v1/meta", a.handleMeta)
+	mux.HandleFunc("GET /api/v1/auth/state", a.handleAuthState)
+	mux.HandleFunc("POST /api/v1/auth/setup/totp", a.handleSetupTOTP)
+	mux.HandleFunc("POST /api/v1/auth/setup", a.handleSetup)
+	mux.HandleFunc("POST /api/v1/auth/login", a.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", a.handleLogout)
+	mux.HandleFunc("POST /api/v1/auth/configure", a.require(a.handleConfigure))
+	mux.HandleFunc("POST /api/v1/auth/totp/begin", a.require(a.handleTOTPBegin))
+	mux.HandleFunc("POST /api/v1/settings/web", a.require(a.handleUpdateWeb))
+	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
+
+	mux.HandleFunc("GET /api/v1/servers", a.require(a.handleServers))
+	mux.HandleFunc("POST /api/v1/servers", a.require(a.handleCreateServer))
+	mux.HandleFunc("GET /api/v1/servers/{id}", a.require(a.handleServer))
+	mux.HandleFunc("GET /api/v1/servers/{id}/metrics", a.require(a.handleMetrics))
+	mux.HandleFunc("GET /api/v1/servers/{id}/console", a.require(a.handleConsole))
+	mux.HandleFunc("POST /api/v1/servers/{id}/power", a.require(a.handlePower))
+
+	mux.HandleFunc("GET /api/v1/ws", a.require(a.handleWS))
+
+	mux.HandleFunc("GET /__local", a.handleLocalLogin)
+	mux.HandleFunc("/", a.handleStatic)
+
+	var h http.Handler = mux
+	h = a.csrf(h)
+	h = securityHeaders(h, a.devURL != "")
+	h = recoverer(h)
+	return h
+}
+
+func (a *App) StartBackground(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				for _, srv := range a.store.List() {
+					if srv.Status != mock.StatusRunning {
+						continue
+					}
+					if p, ok := a.store.Current(srv.ID); ok {
+						a.hub.broadcast(mock.Event{Type: "metrics", ServerID: srv.ID, Data: p})
+					}
+				}
+			}
+		}
+	}()
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				for _, srv := range a.store.List() {
+					if line, ok := a.store.NextConsole(srv.ID); ok {
+						a.hub.broadcast(mock.Event{Type: "console", ServerID: srv.ID, Data: line})
+					}
+				}
+			}
+		}
+	}()
+}
+
+func (a *App) Serve(ctx context.Context, ln net.Listener) error {
+	srv := &http.Server{
+		Handler:           a.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+	err := srv.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (a *App) LocalURL(addr string) string {
+	token := randToken(24)
+	a.localMu.Lock()
+	a.localTokens[token] = time.Now().Add(30 * time.Second)
+	a.localMu.Unlock()
+	return "http://" + addr + "/__local?token=" + token
+}
+
+func (a *App) redeemLocalToken(token string, r *http.Request) bool {
+	if token == "" || !auth.IsLoopback(r) {
+		return false
+	}
+	a.localMu.Lock()
+	exp, ok := a.localTokens[token]
+	delete(a.localTokens, token)
+	a.localMu.Unlock()
+	return ok && time.Now().Before(exp)
+}
+
+func (a *App) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
+	if !a.redeemLocalToken(r.URL.Query().Get("token"), r) {
+		http.Error(w, "invalid or expired local token", http.StatusForbidden)
+		return
+	}
+	sid := a.auth.CreateSession(true)
+	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
+	ensureCSRFCookie(w, r)
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeErr(w, http.StatusNotFound, "not_found", "接口不存在")
+		return
+	}
+	if a.devURL != "" {
+		http.Redirect(w, r, a.devURL+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+		return
+	}
+	web.Handler().ServeHTTP(w, r)
+}
+
+func (a *App) require(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := a.auth.Require(r); err != nil {
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "需要登录")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func securityHeaders(next http.Handler, dev bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if !dev {
+			w.Header().Set("Content-Security-Policy",
+				"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
+					"img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; "+
+					"frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *App) csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+			ensureCSRFCookie(w, r)
+			next.ServeHTTP(w, r)
+			return
+		}
+		c, err := r.Cookie(auth.CookieCSRF)
+		header := r.Header.Get("X-MSM-CSRF")
+		if err != nil || header == "" || subtle.ConstantTimeCompare([]byte(c.Value), []byte(header)) != 1 {
+			writeErr(w, http.StatusForbidden, "csrf", "CSRF 校验失败，请刷新页面")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func ensureCSRFCookie(w http.ResponseWriter, r *http.Request) {
+	if _, err := r.Cookie(auth.CookieCSRF); err == nil {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.CookieCSRF,
+		Value:    randToken(24),
+		Path:     "/",
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int((12 * time.Hour).Seconds()),
+	})
+}
+
+func recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				slog.Error("panic", "path", r.URL.Path, "panic", v)
+				writeErr(w, http.StatusInternalServerError, "internal", "服务器内部错误")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code, "message": message},
+	})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return false
+	}
+	return true
+}
+
+func randToken(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
