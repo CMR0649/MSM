@@ -13,7 +13,7 @@ func runDesktop(app *server.App, url string) error {
 		Description: "Minecraft Java 版服务器管理器",
 	})
 	app.SetOpenExternal(wailsApp.Browser.OpenURL)
-	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "main",
 		Title:                      "Minecraft Server Manager",
 		Width:                      1280,
@@ -23,6 +23,8 @@ func runDesktop(app *server.App, url string) error {
 		URL:                        url,
 		BackgroundColour:           application.NewRGB(243, 243, 243),
 		DefaultContextMenuDisabled: true,
+		JS:                         "window.addEventListener('contextmenu', function (event) { event.preventDefault(); }, true)",
 	})
+	disableNativeContextMenu(window)
 	return wailsApp.Run()
 }

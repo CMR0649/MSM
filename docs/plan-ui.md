@@ -207,16 +207,16 @@ MSM/
 
 ### 6.3 字体
 
-实测（GB2312 一级字 + ASCII + 常用标点，共 3,872 字符）：
+实测（GB18030 全字符集 + ASCII，覆盖约 1.1M 个 Unicode 码位）：
 
 | 字体 | 原始 | 子集 woff2 |
 |---|---|---|
-| Noto Sans CJK SC Regular | 16.4 MB | 1.83 MB |
-| Noto Sans CJK SC Medium | 16.5 MB | 1.82 MB |
-| Noto Sans CJK SC Bold | 17.0 MB | 1.87 MB |
+| Noto Sans CJK SC Regular | 16.4 MB | 10.16 MB |
+| Noto Sans CJK SC Medium | 16.5 MB | 10.39 MB |
+| Noto Sans CJK SC Bold | 17.0 MB | 10.80 MB |
 | Maple Mono Regular | 263 KB | 73 KB（全量） |
 
-- 嵌入 Regular / Medium / Bold 三个字重，合计约 5.6 MB；生僻字回退系统字体。
+- 嵌入 Regular / Medium / Bold 三个字重，合计约 31.4 MB；GB18030 之外的字符回退系统字体。
 - 生成脚本 `scripts/fonts.py` 读取 `NotoSansCJKsc/*.otf` 与 `MapleMono-Regular.ttf`，输出到 `assets/fonts/`；生成的 woff2 与 OFL 许可证入库，原始 OTF 不入库。
 - `font-display: swap`；预加载 Regular 与 Medium。
 - 字体栈：
@@ -449,7 +449,7 @@ python3 scripts/fonts.py \
 | Wails v3 仍在快速迭代 | 锁定 v3.0.x 小版本，升级前跑完整回归 |
 | 普通二进制 `--web` 仍依赖 WebView2/GTK/WebKit 动态库 | 提供 `-tags server` 的纯 Go `msm-server`；文档写清 |
 | Windows 10 未安装 WebView2 | 启动时检测并给出安装指引；Win10/11 通常已随 Edge 安装 |
-| 字体子集缺字 | 回退系统字体；脚本支持切换二级字库/全量 |
+| GB18030 之外字符缺字 | 回退系统字体 |
 | 指标（TPS/MSPT）依赖后续管理功能 | UI 阶段显示「—」并预留数据结构 |
 | WebKitGTK 与 Chromium 渲染差异 | 关键页面双引擎截图对比；亚克力降级 |
 | 原生标题栏深浅色与应用主题不一致 | 接受系统行为；必要时后续加窗口主题设置 |
@@ -462,5 +462,5 @@ python3 scripts/fonts.py \
 2. Web 默认端口 `25580`；`--web` 默认只监听 `127.0.0.1`，对外需 `--listen 0.0.0.0`。
 3. Web 初始化与重新初始化只允许在本地窗口完成；`--web` 首次运行由命令行交互完成。
 4. 首版仅中文界面。
-5. 嵌入 Noto Regular/Medium/Bold 三个子集字重（约 5.6 MB）。
+5. 嵌入 Noto Regular/Medium/Bold 三个 GB18030 子集字重（约 31.4 MB）。
 6. 托盘、开机自启、单实例放到管理功能阶段。

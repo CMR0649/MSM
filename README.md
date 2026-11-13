@@ -17,7 +17,7 @@
 - 控制台、日志、玩家、文件、世界、备份、模组/插件页面骨架。
 - 设置：主题、强调色、远程访问、验证方式（仅 Web）、关于、许可。
 - Web 访问验证：关闭 / 密码 / TOTP；初始化与重新初始化只能在本地窗口完成。
-- Noto Sans CJK SC 子集（Regular / Medium / Bold）与 Maple Mono 本地嵌入；IconPark 图标。
+- Noto Sans CJK SC 的 GB18030 子集（Regular / Medium / Bold）与 Maple Mono 本地嵌入；IconPark 图标。
 - 深色/浅色主题、响应式布局、`prefers-reduced-motion` 支持。
 
 ![深色仪表盘](docs/screenshots/dashboard-dark.png)

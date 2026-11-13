@@ -16,14 +16,18 @@ WEIGHTS = ["Regular", "Medium", "Bold"]
 
 
 def charset() -> set[str]:
-    chars = {chr(c) for c in range(0x20, 0x7F)}
-    # GB2312 level-1 hanzi (3755 characters), covers normal UI copy.
-    for b1 in range(0xB0, 0xD8):
-        for b2 in range(0xA1, 0xFF):
-            try:
-                chars.add(bytes([b1, b2]).decode("gb2312"))
-            except UnicodeDecodeError:
-                pass
+    # Everything representable in GB18030, plus ASCII. This keeps the UI font
+    # usable for simplified/traditional Chinese, rare hanzi and symbols.
+    chars: set[str] = set()
+    for cp in range(0x20, 0x110000):
+        if 0xD800 <= cp <= 0xDFFF:
+            continue
+        ch = chr(cp)
+        try:
+            ch.encode("gb18030")
+        except UnicodeEncodeError:
+            continue
+        chars.add(ch)
     chars.update("，。！？；：、“”‘’（）《》【】「」『』—…·￥　")
     return chars
 
@@ -79,9 +83,12 @@ def main() -> int:
 
     maple = TTFont(args.maple)
     copyright_text = maple["name"].getDebugName(0) or "Copyright 2021 The Maple Mono Project Authors"
-    license_text = maple["name"].getDebugName(13) or ""
+    full_ofl = ""
+    if os.path.exists(noto_license):
+        with open(noto_license, encoding="utf-8") as f:
+            full_ofl = f.read()
     with open(os.path.join(args.out, "LICENSE-MapleMono.txt"), "w", encoding="utf-8") as f:
-        f.write(copyright_text + "\n\n" + license_text + "\n")
+        f.write(copyright_text + "\n\n" + full_ofl + "\n")
     print("licences written")
     return 0
 
