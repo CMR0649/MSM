@@ -88,6 +88,13 @@ go vet ./...
 cd frontend && npm run check
 ```
 
+浏览器冒烟测试（需要已初始化的实例；目前支持密码模式）：
+
+```bash
+cd frontend
+MSM_URL=http://127.0.0.1:25580 MSM_PASSWORD=你的密码 npm run test:e2e
+```
+
 ## 字体
 
 字体源文件不进入仓库。生成网页子集：
