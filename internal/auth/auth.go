@@ -149,6 +149,12 @@ func (m *Manager) isLocalLocked(r *http.Request) bool {
 	return ok && s.local && IsLoopback(r)
 }
 
+func (m *Manager) IsLocal(r *http.Request) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.isLocalLocked(r)
+}
+
 func (m *Manager) CreateSession(local bool) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -167,6 +173,19 @@ func (m *Manager) DeleteSession(id string) {
 	m.mu.Lock()
 	delete(m.sessions, id)
 	m.mu.Unlock()
+}
+
+func (m *Manager) Reset() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cfg.Auth = config.Auth{}
+	m.pendingTOTP = ""
+	m.usedSteps = make(map[int64]time.Time)
+	if err := m.cfg.Save(m.path); err != nil {
+		return err
+	}
+	m.clearRemoteSessionsLocked()
+	return nil
 }
 
 func (m *Manager) ClearSessions() {

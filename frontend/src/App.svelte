@@ -9,7 +9,6 @@
   import Home from './routes/Home.svelte'
   import Settings from './routes/Settings.svelte'
   import Login from './routes/Login.svelte'
-  import Setup from './routes/Setup.svelte'
   import ServerShell from './routes/ServerShell.svelte'
   import { app } from '$lib/stores/app.svelte'
   import { theme } from '$lib/stores/theme.svelte'
@@ -54,12 +53,8 @@
     if (!meta) return
     const path = router.path
     if (!meta.auth.authenticated) {
-      if (meta.auth.needsSetup) {
-        if (path !== '/setup') navigate('/setup', true)
-      } else if (path !== '/login') {
-        navigate('/login', true)
-      }
-    } else if (path === '/login' || path === '/setup') {
+      if (path !== '/login') navigate('/login', true)
+    } else if (path === '/login') {
       navigate('/', true)
     }
   })
@@ -88,8 +83,6 @@
     <Settings />
   {:else if route.name === 'login'}
     <Login />
-  {:else if route.name === 'setup'}
-    <Setup />
   {:else if route.name === 'server'}
     {#key route.id}
       <ServerShell id={route.id} page={route.page} />

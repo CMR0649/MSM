@@ -88,6 +88,7 @@ export const api = {
   }) => request<AuthState>('POST', '/auth/configure', payload),
   beginTOTP: () => request<{ secret: string; url: string }>('POST', '/auth/totp/begin', {}),
   clearSessions: () => request<AuthState>('DELETE', '/auth/sessions'),
+  reinitialize: () => request<AuthState>('POST', '/web/reinitialize', {}),
 
   servers: () => request<{ servers: Server[] }>('GET', '/servers'),
   server: (id: string) => request<Server>('GET', `/servers/${encodeURIComponent(id)}`),

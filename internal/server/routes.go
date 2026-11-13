@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/CMR0649/MSM/internal/auth"
+	"github.com/CMR0649/MSM/internal/config"
 	"github.com/CMR0649/MSM/internal/version"
 )
 
@@ -57,6 +58,10 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_port", "端口需要在 1–65535 之间")
 		return
 	}
+	if req.Enabled && a.cfg.Auth.Mode == config.ModeUnset {
+		writeErr(w, http.StatusBadRequest, "not_initialized", "请先完成初始化")
+		return
+	}
 	listen := strings.TrimSpace(req.Listen)
 	if listen == "" {
 		listen = "127.0.0.1"
@@ -68,7 +73,29 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"restartRequired": true})
+	restartRequired := a.shell != "desktop"
+	if a.shell == "desktop" {
+		a.StopWeb()
+		if req.Enabled {
+			if err := a.StartWeb(); err != nil {
+				writeErr(w, http.StatusBadGateway, "listen_failed", err.Error())
+				return
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"restartRequired": restartRequired})
+}
+
+func (a *App) handleReinitialize(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || !a.auth.IsLocal(r) {
+		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口重新初始化")
+		return
+	}
+	if err := a.auth.Reset(); err != nil {
+		writeErr(w, http.StatusInternalServerError, "reset_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, a.auth.State(r))
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -136,8 +163,8 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
-	if !auth.IsLoopback(r) {
-		writeErr(w, http.StatusForbidden, "loopback_required", "初始化只能在本机完成")
+	if !a.auth.IsLocal(r) {
+		writeErr(w, http.StatusForbidden, "local_required", "初始化只能在本地窗口完成")
 		return false
 	}
 	if !a.auth.State(r).NeedsSetup {

@@ -28,6 +28,7 @@ MSM 以 GPL-3.0 发布。下列组件随源码或二进制分发，各自保留�
 - `github.com/pquerna/otp` — MIT
 - `golang.org/x/crypto` — BSD-3-Clause
 - `golang.org/x/time` — BSD-3-Clause
+- `golang.org/x/term` — BSD-3-Clause
 
 完整依赖列表见 `go.mod` / `go.sum`。
 

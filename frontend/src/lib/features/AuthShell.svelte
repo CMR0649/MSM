@@ -4,7 +4,7 @@
   import IconButton from '$lib/components/IconButton.svelte'
   import { theme } from '$lib/stores/theme.svelte'
 
-  let { title, children }: { title: string; children: Snippet } = $props()
+  let { title, children }: { title: string; children?: Snippet } = $props()
 
   function toggleTheme() {
     theme.setMode(theme.resolved === 'dark' ? 'light' : 'dark')
@@ -26,7 +26,7 @@
       <div class="head">
         <h1 id="auth-title">{title}</h1>
       </div>
-      {@render children()}
+      {#if children}{@render children()}{/if}
     </section>
   </main>
 </div>

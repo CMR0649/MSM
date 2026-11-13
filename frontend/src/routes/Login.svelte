@@ -16,7 +16,6 @@
 
   const mode = $derived(app.meta?.auth.mode ?? '')
   const needsSetup = $derived(app.meta?.auth.needsSetup ?? false)
-  const localURL = $derived(`http://127.0.0.1:${location.port || '25580'}`)
 
   async function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -38,15 +37,7 @@
 </script>
 
 {#if needsSetup}
-  <AuthShell title="Web UI 尚未初始化">
-    <div class="notice">
-      <Icon name="shield" size={18} />
-      <div>
-        <p class="mono url">{localURL}</p>
-      </div>
-    </div>
-    <Button variant="secondary" full onclick={() => navigate('/setup')}>查看初始化说明</Button>
-  </AuthShell>
+  <AuthShell title="Web UI 尚未初始化" />
 {:else}
   <AuthShell title="登录 MSM">
     <form onsubmit={submit}>
@@ -96,25 +87,5 @@
     background: color-mix(in srgb, var(--danger) 8%, var(--surface));
     border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
     border-radius: var(--radius);
-  }
-  .notice {
-    display: flex;
-    gap: 12px;
-    padding: 12px;
-    margin-bottom: 16px;
-    font-size: 12.5px;
-    line-height: 1.65;
-    color: var(--text-2);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .notice p {
-    margin: 0;
-  }
-  .url {
-    margin-top: 4px !important;
-    font-size: 12px;
-    color: var(--text);
   }
 </style>

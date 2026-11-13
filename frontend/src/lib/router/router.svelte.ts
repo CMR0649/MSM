@@ -2,7 +2,6 @@ export type Route =
   | { name: 'home' }
   | { name: 'settings' }
   | { name: 'login' }
-  | { name: 'setup' }
   | { name: 'server'; id: string; page: string }
   | { name: 'notfound' }
 
@@ -20,7 +19,6 @@ export function matchRoute(path: string): Route {
   if (clean === '/') return { name: 'home' }
   if (clean === '/settings') return { name: 'settings' }
   if (clean === '/login') return { name: 'login' }
-  if (clean === '/setup') return { name: 'setup' }
 
   const server = clean.match(/^\/servers\/([^/]+)(?:\/([^/]+))?$/)
   if (server && server[1]) {

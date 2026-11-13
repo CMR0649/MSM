@@ -1,5 +1,4 @@
 <script lang="ts">
-  import QRCode from 'qrcode'
   import Icon from '$lib/components/Icon.svelte'
   import IconButton from '$lib/components/IconButton.svelte'
   import Brand from '$lib/features/Brand.svelte'
@@ -7,6 +6,7 @@
   import TextField from '$lib/components/TextField.svelte'
   import Toggle from '$lib/components/Toggle.svelte'
   import Dialog from '$lib/components/Dialog.svelte'
+  import SetupDialog from '$lib/features/SetupDialog.svelte'
   import { app } from '$lib/stores/app.svelte'
   import { theme, accents } from '$lib/stores/theme.svelte'
   import type { ThemeMode } from '$lib/stores/theme.svelte'
@@ -24,6 +24,18 @@
     { id: 'light', label: '浅色' },
     { id: 'dark', label: '深色' },
   ]
+  const modeLabel: Record<string, string> = {
+    none: '关闭验证',
+    password: '密码',
+    totp: '2FA · TOTP',
+    '': '未初始化',
+  }
+  const licenses = [
+    { name: 'MSM', text: gplText },
+    { name: 'Noto Sans CJK SC', text: notoText },
+    { name: 'Maple Mono', text: mapleText },
+    { name: 'IconPark', text: iconparkText },
+  ]
 
   let webEnabled = $state(app.meta?.web.enabled ?? false)
   let listen = $state(app.meta?.web.listen ?? '127.0.0.1')
@@ -31,27 +43,74 @@
   let savingWeb = $state(false)
   let webError = $state('')
 
-  let authOpen = $state(false)
-  let targetMode = $state<'password' | 'totp' | 'none'>('password')
-  let currentPassword = $state('')
-  let currentCode = $state('')
-  let newPassword = $state('')
-  let confirmPassword = $state('')
-  let totpCode = $state('')
-  let totpSecret = $state('')
-  let totpQR = $state('')
-  let authError = $state('')
-  let authBusy = $state(false)
-
-  const licenses = [
-    { name: 'MSM', text: gplText },
-    { name: 'Noto Sans CJK SC', text: notoText },
-    { name: 'Maple Mono', text: mapleText },
-    { name: 'IconPark', text: iconparkText },
-  ]
+  let setupOpen = $state(false)
+  let reinitOpen = $state(false)
   let licenseOpen = $state(false)
   let licenseTitle = $state('')
   let licenseText = $state('')
+
+  const auth = $derived(app.meta?.auth)
+  const shell = $derived(app.meta?.shell ?? 'web')
+  const currentMode = $derived(auth?.mode ?? '')
+  const nonLoopback = $derived(
+    listen !== '127.0.0.1' && listen !== 'localhost' && listen !== '::1',
+  )
+  const canSave = $derived(!webEnabled || currentMode !== '')
+
+  function onWebToggle(value: boolean) {
+    webEnabled = value
+    if (value && shell === 'desktop' && currentMode === '') setupOpen = true
+  }
+
+  async function saveWeb() {
+    webError = ''
+    const portNumber = Number(port)
+    if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
+      webError = '端口需要在 1–65535 之间'
+      return
+    }
+    if (!listen.trim()) {
+      webError = '请填写监听地址'
+      return
+    }
+    savingWeb = true
+    try {
+      const res = await api.updateWeb({ enabled: webEnabled, listen: listen.trim(), port: portNumber })
+      if (app.meta) {
+        app.meta.web = { enabled: webEnabled, listen: listen.trim(), port: portNumber }
+      }
+      toast.success(res.restartRequired ? '已保存，重启后生效' : '已保存')
+    } catch (error) {
+      webError = errorMessage(error)
+    } finally {
+      savingWeb = false
+    }
+  }
+
+  function beginSetup() {
+    if (currentMode === '') {
+      setupOpen = true
+      return
+    }
+    reinitOpen = true
+  }
+
+  async function doReinit() {
+    try {
+      await api.reinitialize()
+      await app.refreshMeta()
+      reinitOpen = false
+      setupOpen = true
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
+  async function onSetupComplete() {
+    await app.refreshMeta()
+    toast.success('初始化完成')
+    if (webEnabled) await saveWeb()
+  }
 
   function showLicense(name: string) {
     const found = licenses.find((item) => item.name === name)
@@ -73,106 +132,6 @@
       window.open(url, '_blank', 'noopener,noreferrer')
     }
   }
-
-  const auth = $derived(app.meta?.auth)
-  const shell = $derived(app.meta?.shell ?? 'web')
-  const currentMode = $derived(auth?.mode ?? '')
-  const nonLoopback = $derived(
-    listen !== '127.0.0.1' && listen !== 'localhost' && listen !== '::1',
-  )
-
-  async function saveWeb() {
-    webError = ''
-    const portNumber = Number(port)
-    if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
-      webError = '端口需要在 1–65535 之间'
-      return
-    }
-    if (!listen.trim()) {
-      webError = '请填写监听地址'
-      return
-    }
-    savingWeb = true
-    try {
-      await api.updateWeb({ enabled: webEnabled, listen: listen.trim(), port: portNumber })
-      if (app.meta) {
-        app.meta.web = { enabled: webEnabled, listen: listen.trim(), port: portNumber }
-      }
-      toast.success('已保存，重启 MSM 后生效')
-    } catch (error) {
-      webError = errorMessage(error)
-    } finally {
-      savingWeb = false
-    }
-  }
-
-  function openAuth(mode: 'password' | 'totp' | 'none') {
-    targetMode = mode
-    currentPassword = ''
-    currentCode = ''
-    newPassword = ''
-    confirmPassword = ''
-    totpCode = ''
-    totpSecret = ''
-    totpQR = ''
-    authError = ''
-    authOpen = true
-    if (mode === 'totp') void beginTOTP()
-  }
-
-  async function beginTOTP() {
-    try {
-      const res = await api.beginTOTP()
-      totpSecret = res.secret
-      totpQR = await QRCode.toDataURL(res.url, { width: 160, margin: 1 })
-    } catch (error) {
-      authError = errorMessage(error)
-    }
-  }
-
-  async function saveAuth() {
-    authError = ''
-    if (targetMode === 'password') {
-      if (newPassword.length < 8) {
-        authError = '密码至少需要 8 个字符'
-        return
-      }
-      if (newPassword !== confirmPassword) {
-        authError = '两次输入的密码不一致'
-        return
-      }
-    }
-    if (targetMode === 'totp' && totpCode.trim().length !== 6) {
-      authError = '请输入 6 位验证码'
-      return
-    }
-    authBusy = true
-    try {
-      await api.configure({
-        mode: targetMode,
-        currentPassword: currentMode === 'password' ? currentPassword : undefined,
-        currentCode: currentMode === 'totp' ? currentCode : undefined,
-        password: targetMode === 'password' ? newPassword : undefined,
-        totpCode: targetMode === 'totp' ? totpCode.trim() : undefined,
-      })
-      await app.refreshMeta()
-      authOpen = false
-      toast.success(
-        targetMode === 'none' ? '已关闭验证' : targetMode === 'password' ? '密码已设置' : '2FA 已启用',
-      )
-    } catch (error) {
-      authError = errorMessage(error)
-    } finally {
-      authBusy = false
-    }
-  }
-
-  const modeLabel: Record<string, string> = {
-    none: '关闭验证',
-    password: '密码',
-    totp: '2FA · TOTP',
-    '': '未初始化',
-  }
 </script>
 
 <div class="settings-page">
@@ -192,9 +151,7 @@
     <h1>设置</h1>
 
     <section class="card section">
-      <div class="section-head">
-        <h2>外观</h2>
-      </div>
+      <div class="section-head"><h2>外观</h2></div>
       <div class="row">
         <span class="row-label">主题</span>
         <div class="segmented">
@@ -225,14 +182,21 @@
     </section>
 
     <section class="card section">
-      <div class="section-head">
-        <h2>远程访问</h2>
-      </div>
-      <Toggle label="启用 Web UI" bind:checked={webEnabled} />
+      <div class="section-head"><h2>远程访问</h2></div>
+      <Toggle label="启用 Web UI" bind:checked={webEnabled} onchange={onWebToggle} />
       <div class="form-row">
         <TextField label="监听地址" bind:value={listen} />
         <TextField label="端口" bind:value={port} inputmode="numeric" />
       </div>
+      {#if shell === 'desktop'}
+        <div class="row auth-row">
+          <span class="row-label">访问验证</span>
+          <span class="mode-value">{modeLabel[currentMode] ?? currentMode}</span>
+          <Button variant="secondary" size="sm" onclick={beginSetup}>
+            {currentMode === '' ? '初始化' : '重新初始化'}
+          </Button>
+        </div>
+      {/if}
       {#if nonLoopback && currentMode !== 'password' && currentMode !== 'totp'}
         <div class="warning">
           <Icon name="warning" size={16} />
@@ -241,61 +205,12 @@
       {/if}
       {#if webError}<div class="error">{webError}</div>{/if}
       <div class="actions">
-        <Button variant="primary" loading={savingWeb} onclick={saveWeb}>保存</Button>
+        <Button variant="primary" loading={savingWeb} disabled={!canSave} onclick={saveWeb}>保存</Button>
       </div>
     </section>
 
-    {#if shell === 'web'}
-      <section class="card section">
-        <div class="section-head">
-          <h2>访问验证</h2>
-        </div>
-        <div class="row">
-          <span class="row-label">当前方式</span>
-          <span class="badge">{modeLabel[currentMode] ?? currentMode}</span>
-        </div>
-        <div class="auth-actions">
-          {#if currentMode === 'password'}
-            <Button variant="secondary" onclick={() => openAuth('password')}>
-              <Icon name="key" size={15} />修改密码
-            </Button>
-          {:else if currentMode === 'totp'}
-            <Button variant="secondary" onclick={() => openAuth('totp')}>
-              <Icon name="shield" size={15} />重新绑定 2FA
-            </Button>
-          {:else}
-            <Button variant="secondary" onclick={() => openAuth('password')}>
-              <Icon name="key" size={15} />启用密码
-            </Button>
-            <Button variant="secondary" onclick={() => openAuth('totp')}>
-              <Icon name="shield" size={15} />启用 2FA
-            </Button>
-          {/if}
-          {#if currentMode !== 'none'}
-            <Button variant="subtle" onclick={() => openAuth('none')}>关闭验证</Button>
-          {/if}
-          <Button
-            variant="subtle"
-            onclick={async () => {
-              try {
-                await api.clearSessions()
-                await app.refreshMeta()
-                toast.success('已退出其他会话')
-              } catch (error) {
-                toast.error(errorMessage(error))
-              }
-            }}
-          >
-            退出所有会话
-          </Button>
-        </div>
-      </section>
-    {/if}
-
     <section class="card section">
-      <div class="section-head">
-        <h2>关于</h2>
-      </div>
+      <div class="section-head"><h2>关于</h2></div>
       <div class="about-list">
         <div class="about-row">
           <span>版本</span><span class="mono">{app.meta?.version ?? ''}</span>
@@ -306,9 +221,7 @@
     </section>
 
     <section class="card section">
-      <div class="section-head">
-        <h2>许可</h2>
-      </div>
+      <div class="section-head"><h2>许可</h2></div>
       <div class="license-list">
         {#each licenses as item (item.name)}
           <button class="license-row" onclick={() => showLicense(item.name)}>{item.name}</button>
@@ -319,52 +232,13 @@
 </div>
 
 <Dialog
-  bind:open={authOpen}
-  title={targetMode === 'none'
-    ? '关闭访问验证？'
-    : targetMode === 'password'
-      ? currentMode === 'password'
-        ? '修改密码'
-        : '启用密码'
-      : currentMode === 'totp'
-        ? '重新绑定 2FA'
-        : '启用 2FA'}
-  description={targetMode === 'none' ? '关闭后，任何能访问 Web UI 的人都可以控制服务器。' : undefined}
+  bind:open={reinitOpen}
+  title="重新初始化"
 >
-  <div class="dialog-form">
-    {#if currentMode === 'password'}
-      <TextField label="当前密码" type="password" bind:value={currentPassword} autocomplete="current-password" />
-    {:else if currentMode === 'totp'}
-      <TextField label="当前验证码" bind:value={currentCode} inputmode="numeric" maxlength={6} autocomplete="one-time-code" />
-    {/if}
-
-    {#if targetMode === 'password'}
-      <TextField label="新密码" type="password" bind:value={newPassword} autocomplete="new-password" />
-      <TextField label="确认新密码" type="password" bind:value={confirmPassword} autocomplete="new-password" />
-    {:else if targetMode === 'totp'}
-      {#if totpQR}
-        <div class="totp-box">
-          <img src={totpQR} alt="TOTP 二维码" width="180" height="180" />
-          <div class="totp-info">
-            <code class="secret">{totpSecret}</code>
-            <TextField label="6 位验证码" bind:value={totpCode} inputmode="numeric" maxlength={6} autocomplete="one-time-code" />
-          </div>
-        </div>
-      {:else}
-        <p class="muted">正在生成密钥…</p>
-      {/if}
-    {:else}
-      <p class="muted dialog-note">关闭验证前，请确认当前网络环境可信。</p>
-    {/if}
-
-    {#if authError}<div class="error">{authError}</div>{/if}
-  </div>
-
+  <p class="dialog-text">现有密码或 2FA 将失效，Web UI 会话会退出。</p>
   {#snippet footer()}
-    <Button variant="subtle" onclick={() => (authOpen = false)}>取消</Button>
-    <Button variant={targetMode === 'none' ? 'danger' : 'primary'} loading={authBusy} onclick={saveAuth}>
-      {targetMode === 'none' ? '关闭验证' : '保存'}
-    </Button>
+    <Button variant="subtle" onclick={() => (reinitOpen = false)}>取消</Button>
+    <Button variant="danger" onclick={doReinit}>重新初始化</Button>
   {/snippet}
 </Dialog>
 
@@ -374,6 +248,8 @@
     <Button variant="secondary" onclick={() => (licenseOpen = false)}>关闭</Button>
   {/snippet}
 </Dialog>
+
+<SetupDialog bind:open={setupOpen} oncomplete={onSetupComplete} />
 
 <style>
   .settings-page {
@@ -428,6 +304,17 @@
   .row-label {
     font-size: 13px;
     color: var(--text-2);
+  }
+  .mode-value {
+    font-size: 13px;
+    color: var(--text);
+  }
+  .auth-row {
+    justify-content: flex-start;
+    padding-top: 2px;
+  }
+  .auth-row :global(.btn) {
+    margin-left: auto;
   }
   .segmented {
     display: inline-flex;
@@ -494,18 +381,6 @@
     border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
     border-radius: var(--radius);
   }
-  .badge {
-    padding: 3px 9px;
-    font-size: 12px;
-    color: var(--accent);
-    background: var(--accent-subtle);
-    border-radius: 999px;
-  }
-  .auth-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
   .about-list,
   .license-list {
     display: flex;
@@ -552,39 +427,11 @@
     word-break: break-word;
     color: var(--text-2);
   }
-  .dialog-form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .dialog-note {
+  .dialog-text {
     margin: 0;
     font-size: 13px;
-  }
-  .totp-box {
-    display: flex;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-  .totp-box img {
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .totp-info {
-    flex: 1;
-    min-width: 170px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .secret {
-    font-size: 11px;
-    word-break: break-all;
-    padding: 6px 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 3px;
+    line-height: 1.7;
+    color: var(--text-2);
   }
   @media (max-width: 760px) {
     main {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,10 @@ type App struct {
 	localMu      sync.Mutex
 	localTokens  map[string]time.Time
 	openExternal func(string) error
+
+	webMu     sync.Mutex
+	webLn     net.Listener
+	webCancel context.CancelFunc
 }
 
 func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
@@ -67,6 +72,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/configure", a.require(a.handleConfigure))
 	mux.HandleFunc("POST /api/v1/auth/totp/begin", a.require(a.handleTOTPBegin))
 	mux.HandleFunc("POST /api/v1/settings/web", a.require(a.handleUpdateWeb))
+	mux.HandleFunc("POST /api/v1/web/reinitialize", a.require(a.handleReinitialize))
 	mux.HandleFunc("POST /api/v1/system/open", a.require(a.handleOpenExternal))
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
 
@@ -127,6 +133,53 @@ func (a *App) StartBackground(ctx context.Context) {
 	}()
 }
 
+func (a *App) StartWeb() error {
+	a.webMu.Lock()
+	defer a.webMu.Unlock()
+	if a.webLn != nil {
+		return nil
+	}
+	addr := net.JoinHostPort(a.cfg.Web.Listen, strconv.Itoa(a.cfg.Web.Port))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.webLn = ln
+	a.webCancel = cancel
+	go func() {
+		if err := a.Serve(ctx, ln); err != nil {
+			slog.Error("web ui exited", "error", err)
+		}
+		cancel()
+		a.webMu.Lock()
+		if a.webLn == ln {
+			a.webLn = nil
+		}
+		a.webMu.Unlock()
+	}()
+	return nil
+}
+
+func (a *App) StopWeb() {
+	a.webMu.Lock()
+	ln := a.webLn
+	cancel := a.webCancel
+	a.webLn = nil
+	a.webCancel = nil
+	a.webMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if ln != nil {
+		_ = ln.Close()
+	}
+}
+
+func (a *App) WebAddress() string {
+	return net.JoinHostPort(a.cfg.Web.Listen, strconv.Itoa(a.cfg.Web.Port))
+}
+
 func (a *App) Serve(ctx context.Context, ln net.Listener) error {
 	srv := &http.Server{
 		Handler:           a.Handler(),
@@ -139,7 +192,7 @@ func (a *App) Serve(ctx context.Context, ln net.Listener) error {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 	err := srv.Serve(ln)
-	if errors.Is(err, http.ErrServerClosed) {
+	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
 		return nil
 	}
 	return err

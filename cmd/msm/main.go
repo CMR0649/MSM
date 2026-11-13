@@ -73,6 +73,12 @@ func main() {
 	}
 	app := server.New(cfg, cfgPath, shell, devURL)
 
+	if webMode && cfg.Auth.Mode == config.ModeUnset {
+		if err := interactiveSetup(app.Auth()); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	app.StartBackground(ctx)
@@ -102,17 +108,10 @@ func main() {
 	}()
 
 	if cfg.Web.Enabled {
-		addr := net.JoinHostPort(cfg.Web.Listen, strconv.Itoa(cfg.Web.Port))
-		webLn, err := net.Listen("tcp", addr)
-		if err != nil {
-			log.Printf("Web UI 监听失败（%s）: %v", addr, err)
+		if err := app.StartWeb(); err != nil {
+			log.Printf("Web UI 监听失败（%s）: %v", app.WebAddress(), err)
 		} else {
 			log.Printf("Web UI 已启用: %s", displayURL(cfg.Web.Listen, cfg.Web.Port))
-			go func() {
-				if err := app.Serve(ctx, webLn); err != nil {
-					log.Printf("Web UI 退出: %v", err)
-				}
-			}()
 		}
 	}
 
@@ -155,9 +154,6 @@ func handleAuthReset() bool {
 func printWebURL(cfg *config.Config) {
 	url := displayURL(cfg.Web.Listen, cfg.Web.Port)
 	fmt.Printf("MSM Web UI: %s\n", url)
-	if cfg.Auth.Mode == config.ModeUnset {
-		fmt.Println("首次使用请在本机打开上面的地址完成初始化。")
-	}
 	if cfg.Web.Listen != "127.0.0.1" && cfg.Web.Listen != "localhost" {
 		fmt.Println("当前监听非回环地址，请确认已设置密码或 TOTP。")
 	}
