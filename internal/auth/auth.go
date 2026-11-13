@@ -171,8 +171,18 @@ func (m *Manager) DeleteSession(id string) {
 
 func (m *Manager) ClearSessions() {
 	m.mu.Lock()
-	m.sessions = make(map[string]*session)
+	m.clearRemoteSessionsLocked()
 	m.mu.Unlock()
+}
+
+// clearRemoteSessionsLocked keeps local (desktop window) sessions alive: the
+// local UI has no login form, so changing Web credentials must not lock it out.
+func (m *Manager) clearRemoteSessionsLocked() {
+	for id, s := range m.sessions {
+		if !s.local {
+			delete(m.sessions, id)
+		}
+	}
 }
 
 func (m *Manager) Allow(ip string) bool {
@@ -301,7 +311,7 @@ func (m *Manager) Configure(mode, currentPassword, currentCode, newPassword, tot
 	if err := m.cfg.Save(m.path); err != nil {
 		return err
 	}
-	m.sessions = make(map[string]*session)
+	m.clearRemoteSessionsLocked()
 	return nil
 }
 

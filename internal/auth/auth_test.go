@@ -61,3 +61,36 @@ func TestSetupPersistsMode(t *testing.T) {
 		t.Fatal("second setup should fail")
 	}
 }
+
+func TestClearSessionsKeepsLocal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	m := NewManager(config.Default(), path)
+	local := m.CreateSession(true)
+	remote := m.CreateSession(false)
+	m.ClearSessions()
+	if _, ok := m.sessions[local]; !ok {
+		t.Fatal("local session was cleared")
+	}
+	if _, ok := m.sessions[remote]; ok {
+		t.Fatal("remote session was kept")
+	}
+}
+
+func TestConfigureKeepsLocalSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	m := NewManager(config.Default(), path)
+	if err := m.Setup(config.ModePassword, "password123", ""); err != nil {
+		t.Fatal(err)
+	}
+	local := m.CreateSession(true)
+	remote := m.CreateSession(false)
+	if err := m.Configure(config.ModePassword, "password123", "", "newpassword123", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.sessions[local]; !ok {
+		t.Fatal("local session was cleared by Configure")
+	}
+	if _, ok := m.sessions[remote]; ok {
+		t.Fatal("remote session survived Configure")
+	}
+}
