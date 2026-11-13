@@ -23,7 +23,7 @@
 </script>
 
 <div class="players">
-  <PageHeader title="玩家" description={`${server.name} 的在线玩家（界面预览数据）`}>
+  <PageHeader title="玩家">
     <Button size="sm" variant="secondary" onclick={later}>
       <Icon name="user" size={15} />
       白名单
@@ -32,7 +32,7 @@
 
   {#if players.length === 0}
     <div class="card">
-      <EmptyState icon="players" title="没有在线玩家" description="服务器启动后，进入游戏的玩家会显示在这里。" />
+      <EmptyState icon="players" title="没有在线玩家" />
     </div>
   {:else}
     <div class="card">

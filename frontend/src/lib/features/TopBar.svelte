@@ -35,8 +35,7 @@
 
   <label class="search">
     <Icon name="search" size={16} />
-    <input bind:this={searchInput} bind:value={query} placeholder="搜索服务器名称或地址" aria-label="搜索服务器" />
-    <span class="hint">Ctrl K</span>
+    <input bind:this={searchInput} bind:value={query} aria-label="搜索服务器" />
   </label>
 
   <div class="actions">
@@ -95,14 +94,6 @@
   .search input::placeholder {
     color: var(--text-3);
   }
-  .hint {
-    padding: 1px 5px;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--text-3);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-  }
   .actions {
     display: flex;
     align-items: center;
@@ -118,9 +109,6 @@
       width: auto;
       flex: 1;
       margin-left: 4px;
-    }
-    .hint {
-      display: none;
     }
   }
   @media (max-width: 620px) {

@@ -70,7 +70,6 @@
     <div class="heading">
       <div>
         <h1>服务器</h1>
-        <p class="muted">管理这台机器上的 Minecraft Java 版服务器</p>
       </div>
       <span class="count">{app.servers.length} 个服务器</span>
     </div>
@@ -96,11 +95,7 @@
       </div>
     {:else if app.servers.length === 0}
       <div class="list card">
-        <EmptyState
-          icon="server"
-          title="还没有服务器"
-          description="创建第一台服务器。下载服务端核心、安装 Java 运行时将在后续的管理功能阶段接入。"
-        >
+        <EmptyState icon="server" title="还没有服务器">
           <Button variant="primary" onclick={openCreate}>
             <Icon name="plus" size={16} />
             新建服务器
@@ -109,7 +104,7 @@
       </div>
     {:else if filtered.length === 0}
       <div class="list card">
-        <EmptyState icon="search" title="没有匹配的服务器" description="试试其他名称、地址或核心版本。" />
+        <EmptyState icon="search" title="没有匹配的服务器" />
       </div>
     {:else}
       <div class="list card">
@@ -126,9 +121,6 @@
       </div>
     {/if}
 
-    <p class="note">
-      当前为界面预览阶段：服务器列表、指标与操作使用模拟数据，重启后状态会重置。
-    </p>
   </main>
 </div>
 
@@ -161,10 +153,6 @@
     font-size: 24px;
     font-weight: 500;
     letter-spacing: -0.01em;
-  }
-  .heading p {
-    margin: 4px 0 0;
-    font-size: 13px;
   }
   .count {
     font-size: 12px;
@@ -208,11 +196,6 @@
     background: color-mix(in srgb, var(--danger) 8%, var(--surface));
     border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
     border-radius: var(--radius);
-  }
-  .note {
-    margin: 16px 2px 0;
-    font-size: 12px;
-    color: var(--text-3);
   }
   @media (max-width: 1120px) {
     .list-head {

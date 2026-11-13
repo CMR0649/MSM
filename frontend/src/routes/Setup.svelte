@@ -90,18 +90,17 @@
 </script>
 
 {#if !setupAllowed}
-  <AuthShell title="需要在主机上初始化" subtitle="初始化接口只接受来自本机的请求。">
+  <AuthShell title="需要在主机上初始化">
     <div class="notice">
       <Icon name="shield" size={18} />
       <div>
-        <p>请在运行 MSM 的机器上打开下面的地址完成初始化：</p>
         <p class="mono url">{localURL}</p>
       </div>
     </div>
     <Button variant="secondary" full onclick={() => navigate('/login')}>返回登录</Button>
   </AuthShell>
 {:else}
-  <AuthShell title="初始化 Web 访问" subtitle="选择一种验证方式。之后可以在 Web UI 的设置中修改。">
+  <AuthShell title="初始化 Web 访问">
     <form onsubmit={submit}>
       <div class="modes" role="radiogroup" aria-label="验证方式">
         <button
@@ -114,7 +113,6 @@
         >
           <Icon name="key" size={18} />
           <span class="mode-name">密码</span>
-          <span class="mode-desc">使用管理密码登录</span>
         </button>
         <button
           type="button"
@@ -126,7 +124,6 @@
         >
           <Icon name="shield" size={18} />
           <span class="mode-name">2FA</span>
-          <span class="mode-desc">身份验证器 TOTP</span>
         </button>
         <button
           type="button"
@@ -138,19 +135,17 @@
         >
           <Icon name="globe" size={18} />
           <span class="mode-name">关闭</span>
-          <span class="mode-desc">不验证，风险较高</span>
         </button>
       </div>
 
       {#if chosen === 'password'}
-        <TextField label="密码" type="password" bind:value={password} autocomplete="new-password" hint="至少 8 个字符" />
+        <TextField label="密码" type="password" bind:value={password} autocomplete="new-password" />
         <TextField label="确认密码" type="password" bind:value={confirm} autocomplete="new-password" />
       {:else if chosen === 'totp'}
         {#if qr}
           <div class="totp">
             <img src={qr} alt="TOTP 二维码" width="190" height="190" />
             <div class="totp-info">
-              <span class="muted">扫描二维码，或手动添加密钥：</span>
               <button type="button" class="secret mono" onclick={copySecret} title="复制密钥">{secret} <Icon name="copy" size={13} /></button>
               <TextField label="6 位验证码" bind:value={code} inputmode="numeric" maxlength={6} autocomplete="one-time-code" />
             </div>
@@ -221,11 +216,6 @@
     font-size: 13px;
     font-weight: 500;
   }
-  .mode-desc {
-    font-size: 10.5px;
-    line-height: 1.35;
-    color: var(--text-3);
-  }
   .totp {
     display: flex;
     gap: 14px;
@@ -243,10 +233,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-  .totp-info .muted {
-    font-size: 11.5px;
-    line-height: 1.5;
   }
   .secret {
     display: inline-flex;

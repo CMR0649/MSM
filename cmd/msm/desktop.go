@@ -12,15 +12,17 @@ func runDesktop(app *server.App, url string) error {
 		Name:        "Minecraft Server Manager",
 		Description: "Minecraft Java 版服务器管理器",
 	})
+	app.SetOpenExternal(wailsApp.Browser.OpenURL)
 	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             "main",
-		Title:            "Minecraft Server Manager",
-		Width:            1280,
-		Height:           800,
-		MinWidth:         960,
-		MinHeight:        600,
-		URL:              url,
-		BackgroundColour: application.NewRGB(243, 243, 243),
+		Name:                       "main",
+		Title:                      "Minecraft Server Manager",
+		Width:                      1280,
+		Height:                     800,
+		MinWidth:                   960,
+		MinHeight:                  600,
+		URL:                        url,
+		BackgroundColour:           application.NewRGB(243, 243, 243),
+		DefaultContextMenuDisabled: true,
 	})
 	return wailsApp.Run()
 }

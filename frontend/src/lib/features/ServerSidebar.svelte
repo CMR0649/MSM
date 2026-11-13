@@ -19,7 +19,6 @@
     { key: 'files', label: '文件', icon: 'files' },
     { key: 'worlds', label: '世界', icon: 'worlds' },
     { key: 'backups', label: '备份', icon: 'backups' },
-    { key: 'core', label: '服务器核心', icon: 'core' },
     { key: 'mods', label: '模组 / 插件', icon: 'mods' },
   ]
 
@@ -40,11 +39,6 @@
   </div>
 
   <nav class="nav">
-    <button class="item home" title="主页" onclick={() => navigate('/')}>
-      <Icon name="home" size={19} />
-      {#if !collapsed}<span class="label">主页</span>{/if}
-    </button>
-    <div class="divider"></div>
     {#each items as item (item.key)}
       <button
         class="item"
@@ -59,11 +53,15 @@
   </nav>
 
   <div class="bottom">
+    <button class="item" title="主页" onclick={() => navigate('/')}>
+      <Icon name="home" size={19} />
+      {#if !collapsed}<span class="label">主页</span>{/if}
+    </button>
     <button class="item" title="设置" onclick={() => navigate('/settings')}>
       <Icon name="settings" size={19} />
       {#if !collapsed}<span class="label">设置</span>{/if}
     </button>
-    <button class="item collapse" title={collapsed ? '展开侧栏' : '收起侧栏'} onclick={() => (collapsed = !collapsed)}>
+    <button class="item collapse-toggle" title={collapsed ? '展开侧栏' : '收起侧栏'} onclick={() => (collapsed = !collapsed)}>
       <Icon name={collapsed ? 'expand' : 'collapse'} size={18} />
       {#if !collapsed}<span class="label">收起</span>{/if}
     </button>
@@ -127,11 +125,6 @@
     overflow-y: auto;
     flex: 1;
   }
-  .divider {
-    height: 1px;
-    margin: 6px 6px;
-    background: var(--border);
-  }
   .item {
     display: flex;
     align-items: center;
@@ -170,9 +163,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .home {
-    margin-bottom: 2px;
   }
   .bottom {
     padding: 8px;

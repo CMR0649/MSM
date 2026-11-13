@@ -45,9 +45,7 @@
   const tpsSeries = $derived(points.map((p) => p.tps))
   const last = $derived(points.length ? points[points.length - 1] : null)
   const netIn = $derived(last?.netInKB ?? 0)
-  const netOut = $derived(last?.netOutKB ?? 0)
 
-  const memoryFoot = $derived(`${(server.memoryLimitMB / 1024).toFixed(0)} GB 上限`)
 
   onMount(() => {
     void loadMetrics(range)
@@ -132,7 +130,7 @@
 </script>
 
 <div class="dashboard">
-  <PageHeader title="仪表盘" description={server.motd || '服务器运行状态与资源监控'}>
+  <PageHeader title="仪表盘" description={server.motd}>
     {#if server.status === 'stopped' || server.status === 'error'}
       <Button variant="primary" loading={powerBusy} onclick={() => requestPower('start')}>
         <Icon name="start" size={16} />
@@ -161,7 +159,11 @@
     <div class="address-meta">
       <div class="meta-item">
         <span class="caption">核心</span>
-        <span>{server.core} {server.version}</span>
+        <span>{server.core}{server.coreVersion ? ` ${server.coreVersion}` : ''}</span>
+      </div>
+      <div class="meta-item">
+        <span class="caption">版本</span>
+        <span>{server.version}</span>
       </div>
       <div class="meta-item">
         <span class="caption">运行时长</span>
@@ -198,7 +200,6 @@
       icon="memory"
       colorVar="--accent"
       series={memSeries}
-      footnote={memoryFoot}
       loading={loading}
     />
     <MetricCard
@@ -208,7 +209,6 @@
       icon="players"
       colorVar="--success"
       series={playerSeries}
-      footnote="在线玩家"
       loading={loading}
     />
     <MetricCard
@@ -218,7 +218,6 @@
       icon="speed"
       colorVar={server.tps >= 19 ? '--success' : '--warning'}
       series={tpsSeries}
-      footnote="目标 20.0"
       loading={loading}
     />
     <MetricCard
@@ -228,7 +227,6 @@
       icon="network"
       colorVar="--info"
       series={points.map((p) => p.netInKB)}
-      footnote={running ? `上传 ${netOut.toFixed(0)} KB/s` : '下载 / 上传'}
       loading={loading}
     />
     <MetricCard
@@ -237,7 +235,6 @@
       icon="disk"
       colorVar="--text-3"
       series={[]}
-      footnote="管理功能阶段接入"
     />
   </section>
 
@@ -246,7 +243,6 @@
       <div class="chart-head">
         <div>
           <h2>CPU 与内存</h2>
-          <p>百分比占用</p>
           <div class="legend">
             <span><i style:background="var(--info)"></i>CPU</span>
             <span><i style:background="var(--accent)"></i>内存</span>
@@ -276,7 +272,6 @@
       <div class="chart-head">
         <div>
           <h2>玩家与 TPS</h2>
-          <p>在线人数与每秒刻数</p>
           <div class="legend">
             <span><i style:background="var(--success)"></i>玩家</span>
             <span><i style:background="var(--warning)"></i>TPS</span>
@@ -302,7 +297,6 @@
     <div class="chart-head">
       <div>
         <h2>控制台</h2>
-        <p>最近输出</p>
       </div>
       <Button size="sm" variant="subtle" onclick={() => navigate(`/servers/${server.id}/console`)}>
         打开控制台
@@ -411,11 +405,6 @@
     margin: 0;
     font-size: 14px;
     font-weight: 500;
-  }
-  .chart-head p {
-    margin: 2px 0 0;
-    font-size: 11.5px;
-    color: var(--text-3);
   }
   .range {
     display: inline-flex;

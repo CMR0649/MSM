@@ -34,11 +34,11 @@
 </script>
 
 <div class="logs">
-  <PageHeader title="日志" description="按级别与关键字过滤服务器输出">
+  <PageHeader title="日志">
     <div class="filters">
       <div class="search">
         <Icon name="search" size={15} />
-        <input bind:value={query} placeholder="过滤日志" aria-label="过滤日志" />
+        <input bind:value={query} aria-label="过滤日志" />
       </div>
       <Select
         bind:value={level}
@@ -54,7 +54,7 @@
 
   {#if filtered.length === 0}
     <div class="card">
-      <EmptyState icon="logs" title="没有匹配的日志" description="调整过滤条件，或等待服务器产生新的输出。" />
+      <EmptyState icon="logs" title="没有匹配的日志" />
     </div>
   {:else}
     <div class="card log-list">

@@ -198,21 +198,45 @@ func (a *App) handleServer(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name     string `json:"name"`
-		Core     string `json:"core"`
-		Version  string `json:"version"`
-		Port     int    `json:"port"`
-		MemoryMB int    `json:"memoryMB"`
+		Name        string `json:"name"`
+		Core        string `json:"core"`
+		CoreVersion string `json:"coreVersion"`
+		Version     string `json:"version"`
+		Port        int    `json:"port"`
+		MemoryMB    int    `json:"memoryMB"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	srv, err := a.store.Create(req.Name, req.Core, req.Version, req.Port, req.MemoryMB)
+	srv, err := a.store.Create(req.Name, req.Core, req.CoreVersion, req.Version, req.Port, req.MemoryMB)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, srv)
+}
+
+func (a *App) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || a.openExternal == nil {
+		writeErr(w, http.StatusNotFound, "not_available", "仅本地窗口可用")
+		return
+	}
+	var req struct {
+		URL string `json:"url"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	const github = "https://github.com/CMR0649/MSM"
+	if req.URL != github {
+		writeErr(w, http.StatusBadRequest, "invalid_url", "不允许的地址")
+		return
+	}
+	if err := a.openExternal(github); err != nil {
+		writeErr(w, http.StatusInternalServerError, "open_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (a *App) handlePower(w http.ResponseWriter, r *http.Request) {

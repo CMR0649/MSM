@@ -3,13 +3,8 @@
   import Brand from './Brand.svelte'
   import IconButton from '$lib/components/IconButton.svelte'
   import { theme } from '$lib/stores/theme.svelte'
-  import { app } from '$lib/stores/app.svelte'
 
-  let {
-    title,
-    subtitle,
-    children,
-  }: { title: string; subtitle?: string; children: Snippet } = $props()
+  let { title, children }: { title: string; children: Snippet } = $props()
 
   function toggleTheme() {
     theme.setMode(theme.resolved === 'dark' ? 'light' : 'dark')
@@ -30,11 +25,9 @@
     <section class="panel" aria-labelledby="auth-title">
       <div class="head">
         <h1 id="auth-title">{title}</h1>
-        {#if subtitle}<p>{subtitle}</p>{/if}
       </div>
       {@render children()}
     </section>
-    <p class="foot">MSM {app.meta?.version ?? ''} · Minecraft Server Manager</p>
   </main>
 </div>
 
@@ -79,17 +72,6 @@
     font-size: 22px;
     font-weight: 500;
     letter-spacing: -0.01em;
-  }
-  .head p {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--text-2);
-  }
-  .foot {
-    margin: 18px 0 0;
-    font-size: 11px;
-    color: var(--text-3);
   }
   @keyframes panel-in {
     from {

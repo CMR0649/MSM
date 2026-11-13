@@ -33,7 +33,7 @@
 </script>
 
 <div class="console-page">
-  <PageHeader title="控制台" description={`${server.name} 的实时输出`}>
+  <PageHeader title="控制台">
     <Button size="sm" variant="secondary" onclick={load} disabled={loading}>刷新</Button>
   </PageHeader>
   <div class="console-wrap">

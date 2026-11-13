@@ -29,6 +29,7 @@ export interface Server {
   name: string
   status: ServerStatus
   core: string
+  coreVersion: string
   version: string
   address: string
   port: number

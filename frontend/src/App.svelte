@@ -96,7 +96,7 @@
     {/key}
   {:else}
     <div class="notfound">
-      <EmptyState icon="error" title="页面不存在" description="链接可能已失效，或页面已被移动。">
+      <EmptyState icon="error" title="页面不存在">
         <Button variant="primary" onclick={() => navigate('/')}>
           <Icon name="home" size={15} />
           返回主页

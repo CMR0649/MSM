@@ -41,38 +41,12 @@
 
   const placeholders: Record<
     string,
-    { title: string; description: string; icon: 'files' | 'worlds' | 'backups' | 'core' | 'mods'; planned: string[] }
+    { title: string; icon: 'files' | 'worlds' | 'backups' | 'mods' }
   > = {
-    files: {
-      title: '文件',
-      description: '浏览与编辑服务器目录',
-      icon: 'files',
-      planned: ['目录树与文件列表', '文本编辑器', '上传与下载', '压缩包解压'],
-    },
-    worlds: {
-      title: '世界',
-      description: '管理世界与维度',
-      icon: 'worlds',
-      planned: ['世界列表', '种子与难度', '世界备份', '导入与导出'],
-    },
-    backups: {
-      title: '备份',
-      description: '定时与手动备份',
-      icon: 'backups',
-      planned: ['手动备份', '定时策略', '保留数量', '恢复与下载'],
-    },
-    core: {
-      title: '服务器核心',
-      description: '切换核心与版本',
-      icon: 'core',
-      planned: ['核心列表', '版本切换', '构建号选择', '启动参数'],
-    },
-    mods: {
-      title: '模组 / 插件',
-      description: '管理模组与插件',
-      icon: 'mods',
-      planned: ['已安装列表', '启用与禁用', '导入文件', '依赖检查'],
-    },
+    files: { title: '文件', icon: 'files' },
+    worlds: { title: '世界', icon: 'worlds' },
+    backups: { title: '备份', icon: 'backups' },
+    mods: { title: '模组 / 插件', icon: 'mods' },
   }
 
   const placeholder = $derived(placeholders[page] ?? null)
@@ -99,15 +73,10 @@
       {:else if page === 'players'}
         <Players {server} />
       {:else if placeholder}
-        <PlaceholderPage
-          title={placeholder.title}
-          description={`${placeholder.description} · ${server.name}`}
-          icon={placeholder.icon}
-          planned={placeholder.planned}
-        />
+        <PlaceholderPage title={placeholder.title} icon={placeholder.icon} />
       {:else}
         <div class="missing">
-          <EmptyState icon="error" title="页面不存在" description="链接可能已失效。">
+          <EmptyState icon="error" title="页面不存在">
             <Button variant="primary" onclick={() => navigate(`/servers/${server.id}/dashboard`)}>
               返回仪表盘
             </Button>
@@ -122,11 +91,7 @@
       </div>
     {:else}
       <div class="missing">
-        <EmptyState
-          icon="error"
-          title={missing ? '找不到服务器' : '正在加载'}
-          description={missing ? '它可能已被删除，或链接不正确。' : '正在读取服务器信息…'}
-        >
+        <EmptyState icon="error" title={missing ? '找不到服务器' : '正在加载'}>
           <Button variant="primary" onclick={() => navigate('/')}>返回主页</Button>
         </EmptyState>
       </div>

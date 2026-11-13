@@ -106,10 +106,14 @@ export const api = {
   createServer: (payload: {
     name: string
     core: string
+    coreVersion: string
     version: string
     port: number
     memoryMB: number
   }) => request<Server>('POST', '/servers', payload),
+
+  openExternal: (url: string) =>
+    request<{ ok: boolean }>('POST', '/system/open', { url }),
 
   updateWeb: (payload: { enabled: boolean; listen: string; port: number }) =>
     request<{ restartRequired: boolean }>('POST', '/settings/web', payload),

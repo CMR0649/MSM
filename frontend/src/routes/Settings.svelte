@@ -14,6 +14,10 @@
   import { navigate } from '$lib/router/router.svelte'
   import { errorMessage } from '$lib/format'
   import { toast } from '$lib/stores/toast.svelte'
+  import gplText from '$lib/licenses/gpl-3.0.txt?raw'
+  import notoText from '$lib/licenses/noto-sans-cjk-sc.txt?raw'
+  import mapleText from '$lib/licenses/maple-mono.txt?raw'
+  import iconparkText from '$lib/licenses/iconpark.txt?raw'
 
   const themeOptions: { id: ThemeMode; label: string }[] = [
     { id: 'system', label: '跟随系统' },
@@ -38,6 +42,37 @@
   let totpQR = $state('')
   let authError = $state('')
   let authBusy = $state(false)
+
+  const licenses = [
+    { name: 'MSM', text: gplText },
+    { name: 'Noto Sans CJK SC', text: notoText },
+    { name: 'Maple Mono', text: mapleText },
+    { name: 'IconPark', text: iconparkText },
+  ]
+  let licenseOpen = $state(false)
+  let licenseTitle = $state('')
+  let licenseText = $state('')
+
+  function showLicense(name: string) {
+    const found = licenses.find((item) => item.name === name)
+    if (!found) return
+    licenseTitle = found.name
+    licenseText = found.text
+    licenseOpen = true
+  }
+
+  async function openGitHub() {
+    const url = 'https://github.com/CMR0649/MSM'
+    if (app.meta?.shell === 'desktop') {
+      try {
+        await api.openExternal(url)
+      } catch (error) {
+        toast.error(errorMessage(error))
+      }
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  }
 
   const auth = $derived(app.meta?.auth)
   const shell = $derived(app.meta?.shell ?? 'web')
@@ -159,7 +194,6 @@
     <section class="card section">
       <div class="section-head">
         <h2>外观</h2>
-        <p>主题与强调色保存在当前设备。</p>
       </div>
       <div class="row">
         <span class="row-label">主题</span>
@@ -193,11 +227,10 @@
     <section class="card section">
       <div class="section-head">
         <h2>远程访问</h2>
-        <p>启用后可通过浏览器访问与本地相同的界面。修改后需要重启 MSM。</p>
       </div>
-      <Toggle label="启用 Web UI" bind:checked={webEnabled} description="关闭时仅本地窗口可用" />
+      <Toggle label="启用 Web UI" bind:checked={webEnabled} />
       <div class="form-row">
-        <TextField label="监听地址" bind:value={listen} hint="127.0.0.1 仅本机；0.0.0.0 监听所有网卡" />
+        <TextField label="监听地址" bind:value={listen} />
         <TextField label="端口" bind:value={port} inputmode="numeric" />
       </div>
       {#if nonLoopback && currentMode !== 'password' && currentMode !== 'totp'}
@@ -216,7 +249,6 @@
       <section class="card section">
         <div class="section-head">
           <h2>访问验证</h2>
-          <p>选择密码或 TOTP 中的一种；也可以关闭，但不建议在不可信网络中这样做。</p>
         </div>
         <div class="row">
           <span class="row-label">当前方式</span>
@@ -263,16 +295,24 @@
     <section class="card section">
       <div class="section-head">
         <h2>关于</h2>
-        <p>Minecraft Server Manager</p>
       </div>
-      <div class="about">
-        <div><span>版本</span><span class="mono">{app.meta?.version ?? '—'}</span></div>
-        <div><span>提交</span><span class="mono">{app.meta?.commit ?? '—'}</span></div>
-        <div><span>外壳</span><span>{shell === 'desktop' ? '本地窗口' : 'Web UI'}</span></div>
-        <div>
-          <span>许可证</span>
-          <span>GPL-3.0 · 字体 OFL-1.1 · IconPark Apache-2.0</span>
+      <div class="about-list">
+        <div class="about-row">
+          <span>版本</span><span class="mono">{app.meta?.version ?? ''}</span>
         </div>
+        <button class="about-row link" onclick={openGitHub}>GitHub</button>
+        <button class="about-row link" onclick={() => showLicense('MSM')}>本软件是自由软件，不作任何担保。</button>
+      </div>
+    </section>
+
+    <section class="card section">
+      <div class="section-head">
+        <h2>许可</h2>
+      </div>
+      <div class="license-list">
+        {#each licenses as item (item.name)}
+          <button class="license-row" onclick={() => showLicense(item.name)}>{item.name}</button>
+        {/each}
       </div>
     </section>
   </main>
@@ -299,14 +339,13 @@
     {/if}
 
     {#if targetMode === 'password'}
-      <TextField label="新密码" type="password" bind:value={newPassword} autocomplete="new-password" hint="至少 8 个字符" />
+      <TextField label="新密码" type="password" bind:value={newPassword} autocomplete="new-password" />
       <TextField label="确认新密码" type="password" bind:value={confirmPassword} autocomplete="new-password" />
     {:else if targetMode === 'totp'}
       {#if totpQR}
         <div class="totp-box">
           <img src={totpQR} alt="TOTP 二维码" width="180" height="180" />
           <div class="totp-info">
-            <span class="muted">使用身份验证器扫描，或手动输入密钥：</span>
             <code class="secret">{totpSecret}</code>
             <TextField label="6 位验证码" bind:value={totpCode} inputmode="numeric" maxlength={6} autocomplete="one-time-code" />
           </div>
@@ -326,6 +365,13 @@
     <Button variant={targetMode === 'none' ? 'danger' : 'primary'} loading={authBusy} onclick={saveAuth}>
       {targetMode === 'none' ? '关闭验证' : '保存'}
     </Button>
+  {/snippet}
+</Dialog>
+
+<Dialog bind:open={licenseOpen} title={licenseTitle} width={720}>
+  <pre class="license-text">{licenseText}</pre>
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (licenseOpen = false)}>关闭</Button>
   {/snippet}
 </Dialog>
 
@@ -371,12 +417,6 @@
     margin: 0;
     font-size: 15px;
     font-weight: 500;
-  }
-  .section-head p {
-    margin: 3px 0 0;
-    font-size: 12.5px;
-    color: var(--text-2);
-    line-height: 1.55;
   }
   .row {
     display: flex;
@@ -466,21 +506,51 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  .about {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 24px;
-    font-size: 12.5px;
-  }
-  .about > div {
+  .about-list,
+  .license-list {
     display: flex;
+    flex-direction: column;
+  }
+  .about-row,
+  .license-row {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 8px;
+    width: 100%;
+    padding: 10px 0;
+    font-size: 13px;
+    text-align: left;
     border-bottom: 1px solid var(--border);
   }
-  .about span:first-child {
-    color: var(--text-3);
+  .about-row:last-child,
+  .license-row:last-child {
+    border-bottom: none;
+  }
+  .about-row span:first-child {
+    color: var(--text-2);
+  }
+  .about-row.link,
+  .license-row {
+    color: var(--accent);
+  }
+  .about-row.link:hover,
+  .license-row:hover {
+    text-decoration: underline;
+  }
+  .license-row {
+    justify-content: flex-start;
+    color: var(--text);
+  }
+  .license-text {
+    max-height: 56vh;
+    margin: 0;
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-2);
   }
   .dialog-form {
     display: flex;
@@ -508,10 +578,6 @@
     flex-direction: column;
     gap: 8px;
   }
-  .totp-info .muted {
-    font-size: 11.5px;
-    line-height: 1.5;
-  }
   .secret {
     font-size: 11px;
     word-break: break-all;
@@ -525,9 +591,6 @@
       padding: 18px 14px 48px;
     }
     .form-row {
-      grid-template-columns: 1fr;
-    }
-    .about {
       grid-template-columns: 1fr;
     }
   }

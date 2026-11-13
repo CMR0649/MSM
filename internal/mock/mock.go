@@ -24,6 +24,7 @@ type Server struct {
 	Name          string  `json:"name"`
 	Status        string  `json:"status"`
 	Core          string  `json:"core"`
+	CoreVersion   string  `json:"coreVersion"`
 	Version       string  `json:"version"`
 	Address       string  `json:"address"`
 	Port          int     `json:"port"`
@@ -75,27 +76,27 @@ func NewStore() *Store {
 	}
 	s.add(Server{
 		ID: "survival", Name: "生存服", Status: StatusRunning,
-		Core: "Paper", Version: "1.21.4", Address: "192.168.1.10", Port: 25565,
+		Core: "Paper", CoreVersion: "Build 423", Version: "1.21.4", Address: "192.168.1.10", Port: 25565,
 		PlayersOnline: 12, PlayersMax: 20, MemoryLimitMB: 8192, MemoryUsedMB: 5320,
 		CPU: 34.6, TPS: 19.94, UptimeSeconds: 3*3600 + 12*60,
 		Directory: "servers/survival", Motd: "MSM 生存服 · 原版体验",
 	})
 	s.add(Server{
 		ID: "creative", Name: "创造服", Status: StatusStopped,
-		Core: "Fabric", Version: "1.21.4", Address: "192.168.1.10", Port: 25566,
+		Core: "Fabric", CoreVersion: "0.16.9", Version: "1.21.4", Address: "192.168.1.10", Port: 25566,
 		PlayersOnline: 0, PlayersMax: 10, MemoryLimitMB: 4096,
 		Directory: "servers/creative", Motd: "自由建造",
 	})
 	s.add(Server{
 		ID: "modded", Name: "整合包测试", Status: StatusRunning,
-		Core: "NeoForge", Version: "1.21.1", Address: "192.168.1.10", Port: 25567,
+		Core: "NeoForge", CoreVersion: "21.1.80", Version: "1.21.1", Address: "192.168.1.10", Port: 25567,
 		PlayersOnline: 3, PlayersMax: 8, MemoryLimitMB: 12288, MemoryUsedMB: 9024,
 		CPU: 58.2, TPS: 19.61, UptimeSeconds: 51 * 60,
 		Directory: "servers/modded", Motd: "Create + Farmer's Delight",
 	})
 	s.add(Server{
 		ID: "skyblock", Name: "空岛", Status: StatusStopped,
-		Core: "Purpur", Version: "1.20.6", Address: "192.168.1.10", Port: 25568,
+		Core: "Purpur", CoreVersion: "Build 2194", Version: "1.20.6", Address: "192.168.1.10", Port: 25568,
 		PlayersOnline: 0, PlayersMax: 16, MemoryLimitMB: 6144,
 		Directory: "servers/skyblock", Motd: "空岛生存",
 	})
@@ -236,7 +237,7 @@ func (s *Store) setStatus(id, status string) {
 	s.emit(Event{Type: "status", ServerID: id, Data: status})
 }
 
-func (s *Store) Create(name, core, version string, port, memoryMB int) (Server, error) {
+func (s *Store) Create(name, core, coreVersion, version string, port, memoryMB int) (Server, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Server{}, fmt.Errorf("name is required")
@@ -246,6 +247,9 @@ func (s *Store) Create(name, core, version string, port, memoryMB int) (Server, 
 	}
 	if version == "" {
 		version = "1.21.4"
+	}
+	if coreVersion == "" && core != "Vanilla" && core != "Snapshot" {
+		coreVersion = "latest"
 	}
 	if port < 1 || port > 65535 {
 		port = 25569
@@ -257,7 +261,7 @@ func (s *Store) Create(name, core, version string, port, memoryMB int) (Server, 
 	defer s.mu.Unlock()
 	id := randomID()
 	srv := &Server{
-		ID: id, Name: name, Status: StatusStopped, Core: core, Version: version,
+		ID: id, Name: name, Status: StatusStopped, Core: core, CoreVersion: coreVersion, Version: version,
 		Address: "192.168.1.10", Port: port, PlayersMax: 20, MemoryLimitMB: memoryMB,
 		Directory: "servers/" + id, Motd: name,
 	}

@@ -11,7 +11,6 @@
     icon,
     colorVar = '--accent',
     series = [],
-    footnote,
     loading = false,
   }: {
     label: string
@@ -20,7 +19,6 @@
     icon: IconName
     colorVar?: string
     series?: number[]
-    footnote?: string
     loading?: boolean
   } = $props()
 </script>
@@ -45,7 +43,6 @@
       <div class="spark-empty"></div>
     {/if}
   {/if}
-  {#if footnote}<div class="footnote">{footnote}</div>{/if}
 </div>
 
 <style>
@@ -95,9 +92,5 @@
   .spark-empty {
     height: 28px;
     margin-top: 2px;
-  }
-  .footnote {
-    font-size: 11px;
-    color: var(--text-3);
   }
 </style>

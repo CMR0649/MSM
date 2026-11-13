@@ -29,8 +29,9 @@ type App struct {
 	shell   string
 	devURL  string
 
-	localMu     sync.Mutex
-	localTokens map[string]time.Time
+	localMu      sync.Mutex
+	localTokens  map[string]time.Time
+	openExternal func(string) error
 }
 
 func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
@@ -50,8 +51,9 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 	return a
 }
 
-func (a *App) Auth() *auth.Manager    { return a.auth }
-func (a *App) Config() *config.Config { return a.cfg }
+func (a *App) Auth() *auth.Manager                   { return a.auth }
+func (a *App) Config() *config.Config                { return a.cfg }
+func (a *App) SetOpenExternal(fn func(string) error) { a.openExternal = fn }
 
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -65,6 +67,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/configure", a.require(a.handleConfigure))
 	mux.HandleFunc("POST /api/v1/auth/totp/begin", a.require(a.handleTOTPBegin))
 	mux.HandleFunc("POST /api/v1/settings/web", a.require(a.handleUpdateWeb))
+	mux.HandleFunc("POST /api/v1/system/open", a.require(a.handleOpenExternal))
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
 
 	mux.HandleFunc("GET /api/v1/servers", a.require(a.handleServers))

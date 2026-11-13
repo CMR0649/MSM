@@ -37,9 +37,6 @@
 
 <div class="console" style:height>
   <div class="scroll" bind:this={box}>
-    {#if lines.length === 0}
-      <div class="empty-line">等待服务器输出…</div>
-    {/if}
     {#each lines as line (line.t + line.text)}
       <div class="line {line.level.toLowerCase()}">
         <span class="time">{formatClock(line.t)}</span>
@@ -50,12 +47,7 @@
   {#if interactive}
     <form class="input" onsubmit={submit}>
       <span class="prompt">&gt;</span>
-      <input
-        bind:value={command}
-        placeholder={onsend ? '输入命令…' : '命令发送将在管理功能阶段接入'}
-        disabled={!onsend}
-        aria-label="服务器命令"
-      />
+      <input bind:value={command} disabled={!onsend} aria-label="服务器命令" />
     </form>
   {/if}
 </div>
@@ -99,9 +91,6 @@
   }
   .line.error .text {
     color: #ff7b72;
-  }
-  .empty-line {
-    color: #777;
   }
   .input {
     display: flex;

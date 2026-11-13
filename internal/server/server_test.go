@@ -114,3 +114,31 @@ func TestCSRFRequired(t *testing.T) {
 		t.Fatalf("expected 403, got %d", res.StatusCode)
 	}
 }
+
+func TestOpenExternalDesktopOnly(t *testing.T) {
+	cfg := config.Default()
+	app := New(cfg, filepath.Join(t.TempDir(), "config.json"), "desktop", "")
+	var opened string
+	app.SetOpenExternal(func(url string) error {
+		opened = url
+		return nil
+	})
+	body := strings.NewReader(`{"url":"https://github.com/CMR0649/MSM"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/system/open", body)
+	rec := httptest.NewRecorder()
+	app.handleOpenExternal(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if opened != "https://github.com/CMR0649/MSM" {
+		t.Fatalf("opened = %q", opened)
+	}
+
+	app.shell = "web"
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/system/open", strings.NewReader(`{"url":"https://github.com/CMR0649/MSM"}`))
+	app.handleOpenExternal(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("web status = %d", rec.Code)
+	}
+}
