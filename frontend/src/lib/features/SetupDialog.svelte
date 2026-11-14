@@ -143,7 +143,7 @@
         aria-checked={mode === 'none'}
         onclick={() => choose('none')}
       >
-        <Icon name="error" size={18} />
+        <Icon name="harm" size={18} />
         <span>关闭</span>
       </button>
     </div>

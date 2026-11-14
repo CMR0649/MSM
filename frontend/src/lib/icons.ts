@@ -20,6 +20,7 @@ import {
   FolderClose,
   Globe,
   Hamburger,
+  Harm,
   Hdd,
   History,
   Home,
@@ -107,6 +108,7 @@ const iconMap = {
   sun: Sun,
   moon: Moon,
   qr: Scan,
+  harm: Harm,
 }
 
 export type IconName = keyof typeof iconMap
