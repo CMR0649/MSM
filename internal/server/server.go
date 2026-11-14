@@ -41,6 +41,9 @@ type App struct {
 	webMu     sync.Mutex
 	webLn     net.Listener
 	webCancel context.CancelFunc
+
+	installMu sync.Mutex
+	installs  map[string]context.CancelFunc
 }
 
 func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
@@ -53,6 +56,7 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 		shell:       shell,
 		devURL:      devURL,
 		localTokens: make(map[string]time.Time),
+		installs:    make(map[string]context.CancelFunc),
 	}
 	if err := cores.SetProxy(cfg.Proxy); err != nil {
 		slog.Error("configure download proxy", "error", err)
@@ -120,6 +124,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/servers/{id}/open-folder", a.require(a.handleOpenFolder))
 	mux.HandleFunc("GET /api/v1/servers/{id}/export", a.require(a.handleExport))
 	mux.HandleFunc("POST /api/v1/servers/import", a.require(a.handleImportServer))
+	mux.HandleFunc("POST /api/v1/installs/{id}/cancel", a.require(a.handleCancelInstall))
 	mux.HandleFunc("GET /api/v1/servers/{id}/backups", a.require(a.handleBackups))
 	mux.HandleFunc("POST /api/v1/servers/{id}/backups", a.require(a.handleCreateBackup))
 	mux.HandleFunc("POST /api/v1/servers/{id}/backups/restore", a.require(a.handleRestoreBackup))

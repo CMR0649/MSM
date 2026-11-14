@@ -263,6 +263,9 @@ func (s *Store) Get(id string) (Server, bool) {
 }
 
 func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
+	if err := ctx.Err(); err != nil {
+		return Server{}, err
+	}
 	if strings.TrimSpace(req.Name) == "" {
 		return Server{}, fmt.Errorf("name is required")
 	}
@@ -300,7 +303,15 @@ func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
 		_ = os.RemoveAll(dir)
 		return Server{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		_ = os.RemoveAll(dir)
+		return Server{}, err
+	}
 	if err := writeServerConfig(dir, req); err != nil {
+		_ = os.RemoveAll(dir)
+		return Server{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		_ = os.RemoveAll(dir)
 		return Server{}, err
 	}

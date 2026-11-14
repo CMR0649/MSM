@@ -41,6 +41,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   retry = true,
+  signal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -51,6 +52,7 @@ async function request<T>(
     method,
     headers,
     credentials: 'same-origin',
+    signal,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   let data: unknown = null
@@ -70,7 +72,7 @@ async function request<T>(
       // The CSRF cookie can disappear after a browser restart; fetch meta once
       // to get a fresh one and retry the request.
       await api.meta().catch(() => null)
-      return request<T>(method, path, body, false)
+      return request<T>(method, path, body, false, signal)
     }
     throw new ApiError(res.status, code, message)
   }
@@ -224,7 +226,13 @@ export const api = {
     javaPath?: string
     acceptEula: boolean
     installId?: string
-  }) => request<Server>('POST', '/servers', payload),
+  }, signal?: AbortSignal) => request<Server>('POST', '/servers', payload, true, signal),
+  cancelInstall: (id: string) =>
+    request<{ canceling: boolean }>(
+      'POST',
+      `/installs/${encodeURIComponent(id)}/cancel`,
+      {},
+    ),
 
   minecraftVersions: (type: 'release' | 'snapshot') =>
     request<{ versions: string[] }>('GET', `/minecraft/versions?type=${type}`),

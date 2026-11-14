@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -322,7 +323,17 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 			"line":      line,
 		}})
 	}
-	srv, err := a.store.Create(r.Context(), mock.CreateRequest{
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	a.installMu.Lock()
+	a.installs[installID] = cancel
+	a.installMu.Unlock()
+	defer func() {
+		a.installMu.Lock()
+		delete(a.installs, installID)
+		a.installMu.Unlock()
+	}()
+	srv, err := a.store.Create(ctx, mock.CreateRequest{
 		Name: req.Name, Core: req.Core, CoreVersion: req.CoreVersion, Version: req.Version,
 		Port: req.Port, MemoryMB: req.MemoryMB, JavaPath: javaPath, JavaVersion: javaVersion,
 		AcceptEULA: req.AcceptEULA, Source: cores.SourceFromString(a.cfg.DownloadSource),
@@ -333,6 +344,19 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, srv)
+}
+
+func (a *App) handleCancelInstall(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	a.installMu.Lock()
+	cancel := a.installs[id]
+	a.installMu.Unlock()
+	if cancel == nil {
+		writeJSON(w, http.StatusOK, map[string]bool{"canceling": false})
+		return
+	}
+	cancel()
+	writeJSON(w, http.StatusOK, map[string]bool{"canceling": true})
 }
 
 func (a *App) handleOpenExternal(w http.ResponseWriter, r *http.Request) {

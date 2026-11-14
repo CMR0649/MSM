@@ -63,7 +63,8 @@
   let installLines = $state<string[]>([])
   let installDone = $state(false)
   let installError = $state('')
-  let closeConfirmOpen = $state(false)
+  let installController: AbortController | null = null
+  let installCanceled = false
   let javaToken = 0
   let mcToken = 0
   let loaderToken = 0
@@ -97,6 +98,8 @@
     installLines = []
     installDone = false
     installError = ''
+    installCanceled = false
+    installController = null
   })
 
   // Minecraft versions always come from the manifest of the selected source.
@@ -200,10 +203,20 @@
 
   function beforeClose() {
     if (step === 4 && submitting) {
-      closeConfirmOpen = true
-      return false
+      cancelInstall()
     }
     return true
+  }
+
+  function cancelInstall() {
+    if (!submitting) return
+    installCanceled = true
+    installController?.abort()
+    installController = null
+    submitting = false
+    const id = installId
+    if (id) void api.cancelInstall(id).catch(() => {})
+    toast.success('安装已取消')
   }
 
   function chooseCore(id: string) {
@@ -271,6 +284,9 @@
       : `${Date.now()}-${Math.random()}`
     step = 4
     submitting = true
+    installCanceled = false
+    const controller = new AbortController()
+    installController = controller
     try {
       const server = await api.createServer({
         name: name.trim(),
@@ -282,14 +298,19 @@
         javaPath: javaRuntime?.path,
         acceptEula,
         installId,
-      })
+      }, controller.signal)
+      if (installCanceled) return
       oncreated?.(server)
       installDone = true
     } catch (err) {
+      if (installCanceled || controller.signal.aborted) return
       installError = errorMessage(err)
       toast.error(installError)
     } finally {
-      submitting = false
+      if (installController === controller) {
+        installController = null
+        submitting = false
+      }
     }
   }
 </script>
@@ -433,34 +454,25 @@
         >
           {step === 3 ? '开始安装' : '下一步'}
         </Button>
+      {:else if submitting}
+        <Button variant="secondary" onclick={() => { cancelInstall(); open = false }}>取消安装</Button>
+        <div class="spacer"></div>
+        <Button variant="primary" loading disabled>安装中</Button>
       {:else}
         <div class="spacer"></div>
         <Button
           variant="primary"
-          loading={submitting}
           disabled={!installDone && !installError}
           onclick={() => (open = false)}
         >
-          {installDone ? '完成' : installError ? '关闭' : '安装中'}
+          {installDone ? '完成' : '关闭'}
         </Button>
       {/if}
     </div>
   {/snippet}
 </Dialog>
 
-<Dialog bind:open={closeConfirmOpen} title="安装尚未完成">
-  <p class="dialog-text">关闭窗口后安装仍会在后台继续。确定要关闭窗口吗？</p>
-  {#snippet footer()}
-    <Button variant="subtle" onclick={() => (closeConfirmOpen = false)}>继续等待</Button>
-    <Button
-      variant="danger"
-      onclick={() => {
-        closeConfirmOpen = false
-        open = false
-      }}
-    >关闭窗口</Button>
-  {/snippet}
-</Dialog>
+
 
 <JavaDownloadDialog
   bind:open={javaDownloadOpen}
@@ -594,12 +606,6 @@
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-word;
-  }
-  .dialog-text {
-    margin: 0;
-    color: var(--text-2);
-    font-size: 13px;
-    line-height: 1.7;
   }
   .error {
     display: flex;
