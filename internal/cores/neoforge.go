@@ -65,7 +65,11 @@ func installNeoForge(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	report(req, Progress{Phase: "installing", Message: "NeoForge installer"})
-	err = run(ctx, req.Dir, req.JavaPath, []string{"-jar", installerName, "--installServer"}, filepath.Join(req.Dir, "install.log"))
+	err = run(ctx, req.Dir, req.JavaPath, []string{"-jar", installerName, "--installServer"}, filepath.Join(req.Dir, "install.log"), req.Log)
+	if err != nil {
+		// Installers cache libraries; retry once after a transient mirror failure.
+		err = run(ctx, req.Dir, req.JavaPath, []string{"-jar", installerName, "--installServer"}, filepath.Join(req.Dir, "install.log"), req.Log)
+	}
 	_ = os.Remove(installerPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("NeoForge installer: %w", err)

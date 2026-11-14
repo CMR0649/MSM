@@ -20,7 +20,7 @@ func installSpigot(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	report(req, Progress{Phase: "installing", Message: "BuildTools 正在编译 Spigot，可能需要数分钟"})
-	err := run(ctx, req.Dir, req.JavaPath, []string{"-jar", "BuildTools.jar", "--rev", req.MCVersion}, filepath.Join(req.Dir, "buildtools.log"))
+	err := run(ctx, req.Dir, req.JavaPath, []string{"-jar", "BuildTools.jar", "--rev", req.MCVersion}, filepath.Join(req.Dir, "buildtools.log"), req.Log)
 	if err != nil {
 		return Result{}, fmt.Errorf("BuildTools: %w", err)
 	}

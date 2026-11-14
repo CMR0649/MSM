@@ -104,6 +104,10 @@ class AppStore {
         }
         break
       }
+      case 'deleted': {
+        this.servers = this.servers.filter((server) => server.id !== event.serverId)
+        break
+      }
       case 'created': {
         const server = event.data as Server
         if (server && !this.servers.some((s) => s.id === server.id)) {

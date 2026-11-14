@@ -88,6 +88,7 @@ type CreateRequest struct {
 	AcceptEULA  bool
 	Source      cores.Source
 	Progress    func(cores.Progress)
+	Log         func(string)
 }
 
 type process struct {
@@ -242,6 +243,9 @@ func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
 	}
 	id := randomID()
 	dir := filepath.Join(s.root, id)
+	if req.Log != nil {
+		req.Log(fmt.Sprintf("开始安装 %s %s", req.Core, req.Version))
+	}
 	result, err := cores.Install(ctx, cores.Request{
 		Core:        req.Core,
 		MCVersion:   req.Version,
@@ -250,6 +254,7 @@ func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
 		JavaPath:    req.JavaPath,
 		Source:      req.Source,
 		Progress:    req.Progress,
+		Log:         req.Log,
 	})
 	if err != nil {
 		_ = os.RemoveAll(dir)

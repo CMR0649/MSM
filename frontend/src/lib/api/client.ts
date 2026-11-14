@@ -2,6 +2,7 @@ import type {
   ApiErrorBody,
   AuthState,
   ConsoleLine,
+  FileEntry,
   JavaList,
   JavaRecommendation,
   Meta,
@@ -106,6 +107,20 @@ export const api = {
       'GET',
       `/servers/${encodeURIComponent(id)}/console?limit=${limit}`,
     ),
+  logs: (id: string, limit = 2000) =>
+    request<{ path: string; lines: string[] }>(
+      'GET',
+      `/servers/${encodeURIComponent(id)}/logs?limit=${limit}`,
+    ),
+  files: (id: string, path = '') =>
+    request<{ entries: FileEntry[] }>(
+      'GET',
+      `/servers/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
+    ),
+  deleteServer: (id: string) =>
+    request<{ deleted: boolean }>('DELETE', `/servers/${encodeURIComponent(id)}`),
+  openFolder: (id: string) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/open-folder`, {}),
   world: (id: string) =>
     request<WorldInfo>('GET', `/servers/${encodeURIComponent(id)}/world`),
   updateWorldRules: (id: string, rules: Record<string, boolean>) =>
@@ -127,6 +142,7 @@ export const api = {
     memoryMB: number
     javaPath?: string
     acceptEula: boolean
+    installId?: string
   }) => request<Server>('POST', '/servers', payload),
 
   minecraftVersions: (type: 'release' | 'snapshot') =>

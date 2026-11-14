@@ -64,6 +64,7 @@ const iconMap = {
   players: User,
   user: User,
   files: FolderClose,
+  folder: Folder,
   worlds: World,
   backups: History,
   core: Server,

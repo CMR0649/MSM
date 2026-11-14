@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import Dialog from '$lib/components/Dialog.svelte'
   import JavaDownloadDialog from '$lib/features/JavaDownloadDialog.svelte'
   import Button from '$lib/components/Button.svelte'
@@ -9,7 +10,8 @@
   import { api } from '$lib/api/client'
   import { errorMessage } from '$lib/format'
   import { toast } from '$lib/stores/toast.svelte'
-  import type { JavaRecommendation, Server } from '$lib/api/types'
+  import { app } from '$lib/stores/app.svelte'
+  import type { JavaRecommendation, Server, WsEvent } from '$lib/api/types'
 
   let {
     open = $bindable(false),
@@ -57,6 +59,10 @@
   let javaError = $state('')
   let javaDownloadOpen = $state(false)
   let javaDownloadMajor = $state(0)
+  let installId = $state('')
+  let installLines = $state<string[]>([])
+  let installDone = $state(false)
+  let installError = $state('')
   let javaToken = 0
   let mcToken = 0
   let loaderToken = 0
@@ -64,6 +70,15 @@
   const coreLabel = $derived(cores.find((item) => item.id === core)?.label ?? core)
   const needsLoader = $derived(!['Vanilla', 'Snapshot', 'Spigot'].includes(core))
   const javaRuntime = $derived(javaRec?.runtime ?? null)
+
+  onMount(() =>
+    app.onEvent((event: WsEvent) => {
+      if (event.type !== 'install') return
+      const data = event.data as { installId?: string; line?: string }
+      if (!data || data.installId !== installId || !data.line) return
+      installLines = [...installLines, data.line].slice(-500)
+    }),
+  )
 
   $effect(() => {
     if (!open) return
@@ -78,6 +93,9 @@
     error = ''
     javaRec = null
     javaError = ''
+    installLines = []
+    installDone = false
+    installError = ''
   })
 
   // Minecraft versions always come from the manifest of the selected source.
@@ -236,6 +254,13 @@
       error = '端口需要在 1–65535 之间'
       return
     }
+    installLines = []
+    installDone = false
+    installError = ''
+    installId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`
+    step = 4
     submitting = true
     try {
       const server = await api.createServer({
@@ -247,12 +272,13 @@
         memoryMB: Number(memory),
         javaPath: javaRuntime?.path,
         acceptEula,
+        installId,
       })
       oncreated?.(server)
-      open = false
+      installDone = true
     } catch (err) {
-      error = errorMessage(err)
-      toast.error(error)
+      installError = errorMessage(err)
+      toast.error(installError)
     } finally {
       submitting = false
     }
@@ -265,7 +291,9 @@
     <span class="line"></span>
     <span class="step" class:active={step >= 2} class:done={step > 2}>版本</span>
     <span class="line"></span>
-    <span class="step" class:active={step >= 3}>确认</span>
+    <span class="step" class:active={step >= 3} class:done={step > 3}>确认</span>
+    <span class="line"></span>
+    <span class="step" class:active={step >= 4}>安装</span>
   </div>
 
   {#if step === 1}
@@ -310,7 +338,7 @@
       <TextField label="端口" bind:value={port} inputmode="numeric" />
       {#if versionsError}<div class="error"><Icon name="error" size={15} />{versionsError}</div>{/if}
     </div>
-  {:else}
+  {:else if step === 3}
     <div class="form-grid">
       <TextField label="服务器名称" bind:value={name} required />
       <Toggle label="我接受 Minecraft EULA" bind:checked={acceptEula} />
@@ -329,9 +357,23 @@
         <div><span class="muted">目录</span><span class="mono">servers/&lt;自动生成&gt;</span></div>
       </div>
     </div>
+  {:else}
+    <div class="install-view">
+      <div class="install-title">
+        {#if installDone}
+          安装完成
+        {:else if installError}
+          安装失败
+        {:else}
+          正在安装服务器…
+        {/if}
+      </div>
+      <pre class="install-log">{installLines.join('\n') || '等待安装输出…'}</pre>
+      {#if installError}<div class="error"><Icon name="error" size={15} />{installError}</div>{/if}
+    </div>
   {/if}
 
-  {#if step >= 2}
+  {#if step >= 2 && step < 4}
     <div class="java-row">
       <span class="java-label">Java</span>
       {#if !version}
@@ -362,19 +404,31 @@
 
   {#snippet footer()}
     <div class="footer">
-      <Button variant="subtle" onclick={() => (open = false)}>取消</Button>
-      <div class="spacer"></div>
-      {#if step > 1}
-        <Button variant="secondary" onclick={back}>上一步</Button>
+      {#if step < 4}
+        <Button variant="subtle" onclick={() => (open = false)}>取消</Button>
+        <div class="spacer"></div>
+        {#if step > 1}
+          <Button variant="secondary" onclick={back}>上一步</Button>
+        {/if}
+        <Button
+          variant="primary"
+          loading={submitting}
+          disabled={step === 3 && !javaRuntime}
+          onclick={next}
+        >
+          {step === 3 ? '开始安装' : '下一步'}
+        </Button>
+      {:else}
+        <div class="spacer"></div>
+        <Button
+          variant="primary"
+          loading={submitting}
+          disabled={!installDone && !installError}
+          onclick={() => (open = false)}
+        >
+          {installDone ? '完成' : installError ? '关闭' : '安装中'}
+        </Button>
       {/if}
-      <Button
-        variant="primary"
-        loading={submitting}
-        disabled={step === 3 && !javaRuntime}
-        onclick={next}
-      >
-        {step === 3 ? '创建服务器' : '下一步'}
-      </Button>
     </div>
   {/snippet}
 </Dialog>
@@ -487,6 +541,30 @@
     display: flex;
     justify-content: space-between;
     gap: 16px;
+  }
+  .install-view {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .install-title {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .install-log {
+    margin: 0;
+    height: 360px;
+    overflow: auto;
+    padding: 12px;
+    background: #141414;
+    color: #d6d6d6;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
   .error {
     display: flex;

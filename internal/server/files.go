@@ -1,0 +1,167 @@
+package server
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/CMR0649/MSM/internal/auth"
+)
+
+func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
+	limit := 500
+	if v := r.URL.Query().Get("limit"); v != "" {
+		fmt.Sscanf(v, "%d", &limit)
+	}
+	lines, err := a.store.Logs(r.PathValue("id"), limit)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":  "logs/latest.log",
+		"lines": lines,
+	})
+}
+
+func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
+	entries, err := a.store.Files(r.PathValue("id"), r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "files_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+}
+
+func (a *App) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
+	path, err := a.store.FilePath(r.PathValue("id"), r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "file_failed", err.Error())
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		writeErr(w, http.StatusNotFound, "not_found", "文件不存在")
+		return
+	}
+	w.Header().Set("Content-Disposition", "attachment; filename=\""+filepath.Base(path)+"\"")
+	http.ServeFile(w, r, path)
+}
+
+func (a *App) handleDeleteServer(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.Delete(r.PathValue("id")); err != nil {
+		writeErr(w, http.StatusConflict, "delete_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (a *App) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
+	if a.shell != "desktop" || !auth.IsLoopback(r) {
+		writeErr(w, http.StatusNotFound, "not_available", "仅本地窗口可用")
+		return
+	}
+	dir, err := a.store.Dir(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	if err := openFolder(dir); err != nil {
+		writeErr(w, http.StatusInternalServerError, "open_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func openFolder(path string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer", path)
+	case "darwin":
+		cmd = exec.Command("open", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
+	}
+	return cmd.Start()
+}
+
+func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
+	dir, err := a.store.Dir(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	name := "server"
+	if srv, ok := a.store.Get(r.PathValue("id")); ok {
+		name = sanitizeFilename(srv.Name)
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", "attachment; filename=\""+name+"-server.zip\"")
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+	skip := map[string]bool{
+		"world": true, "world_nether": true, "world_the_end": true,
+		"logs": true, "crash-reports": true, "libraries": true,
+		"versions": true, "cache": true, ".tmp": true,
+	}
+	err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == dir {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if skip[rel] || skip[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		header, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		header.Name = rel
+		header.Method = zip.Deflate
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(writer, file)
+		file.Close()
+		return copyErr
+	})
+	if err != nil {
+		return
+	}
+}
+
+func sanitizeFilename(value string) string {
+	value = strings.TrimSpace(value)
+	value = strings.ReplaceAll(value, "/", "_")
+	value = strings.ReplaceAll(value, "\\", "_")
+	if value == "" {
+		return "server"
+	}
+	return value
+}

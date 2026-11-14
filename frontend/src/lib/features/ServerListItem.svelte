@@ -8,9 +8,15 @@
   import IconButton from '$lib/components/IconButton.svelte'
   import StatusBadge from '$lib/components/StatusBadge.svelte'
   import Spinner from '$lib/components/Spinner.svelte'
+  import Dialog from '$lib/components/Dialog.svelte'
+  import Button from '$lib/components/Button.svelte'
+  import { app } from '$lib/stores/app.svelte'
 
   let { server }: { server: Server } = $props()
   let busy = $state(false)
+  let moreOpen = $state(false)
+  let deleteOpen = $state(false)
+  let deleting = $state(false)
 
   const memPercent = $derived(
     server.memoryLimitMB > 0 ? Math.min(100, (server.memoryUsedMB / server.memoryLimitMB) * 100) : 0,
@@ -42,6 +48,42 @@
       toast.error(errorMessage(error))
     } finally {
       busy = false
+    }
+  }
+
+  function openMore(event: MouseEvent) {
+    event.stopPropagation()
+    moreOpen = true
+  }
+
+  async function openFolder() {
+    try {
+      await api.openFolder(server.id)
+      moreOpen = false
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
+  function exportServer() {
+    moreOpen = false
+    const link = document.createElement('a')
+    link.href = `/api/v1/servers/${encodeURIComponent(server.id)}/export`
+    link.download = `${server.name}-server.zip`
+    link.click()
+  }
+
+  async function remove() {
+    deleting = true
+    try {
+      await api.deleteServer(server.id)
+      app.servers = app.servers.filter((item) => item.id !== server.id)
+      deleteOpen = false
+      toast.success('服务器已删除')
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      deleting = false
     }
   }
 
@@ -102,9 +144,38 @@
       {/if}
       <span>{server.status === 'running' ? '停止' : '启动'}</span>
     </button>
-    <IconButton name="arrowRight" label="打开仪表盘" size={16} onclick={(e) => { e.stopPropagation(); open() }} />
+    <IconButton name="more" label="更多" size={16} onclick={openMore} />
   </div>
 </div>
+
+<Dialog bind:open={moreOpen} title={server.name} width={420}>
+  <div class="more-list">
+    {#if app.meta?.shell === 'desktop'}
+      <button class="more-item" onclick={openFolder}>
+        <Icon name="folder" size={17} />
+        打开服务器文件夹
+      </button>
+    {/if}
+    <button class="more-item" onclick={exportServer}>
+      <Icon name="download" size={17} />
+      导出服务器
+    </button>
+    <button class="more-item danger" onclick={() => { moreOpen = false; deleteOpen = true }}>
+      <Icon name="delete" size={17} />
+      删除服务器
+    </button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={deleteOpen} title="删除服务器">
+  <p class="dialog-text">
+    将删除 <strong>{server.name}</strong> 及服务器目录中的所有文件，此操作不可恢复。
+  </p>
+  {#snippet footer()}
+    <Button variant="subtle" onclick={() => (deleteOpen = false)}>取消</Button>
+    <Button variant="danger" loading={deleting} onclick={remove}>删除</Button>
+  {/snippet}
+</Dialog>
 
 <style>
   .row {
@@ -213,6 +284,28 @@
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--text-2);
+  }
+  .more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border-radius: var(--radius);
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+  }
+  .more-item:hover {
+    background: var(--surface-3);
+  }
+  .more-item.danger {
+    color: var(--danger);
   }
   .actions {
     display: flex;

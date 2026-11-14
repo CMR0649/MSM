@@ -1,10 +1,12 @@
 package server
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
@@ -257,6 +259,7 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		MemoryMB    int    `json:"memoryMB"`
 		JavaPath    string `json:"javaPath"`
 		AcceptEULA  bool   `json:"acceptEula"`
+		InstallID   string `json:"installId"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -307,10 +310,21 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		javaPath = rec.Runtime.Path
 		javaVersion = rec.Runtime.Version
 	}
+	installID := strings.TrimSpace(req.InstallID)
+	if installID == "" {
+		installID = fmt.Sprintf("install-%d", time.Now().UnixNano())
+	}
+	logLine := func(line string) {
+		a.hub.broadcast(mock.Event{Type: "install", Data: map[string]string{
+			"installId": installID,
+			"line":      line,
+		}})
+	}
 	srv, err := a.store.Create(r.Context(), mock.CreateRequest{
 		Name: req.Name, Core: req.Core, CoreVersion: req.CoreVersion, Version: req.Version,
 		Port: req.Port, MemoryMB: req.MemoryMB, JavaPath: javaPath, JavaVersion: javaVersion,
 		AcceptEULA: req.AcceptEULA, Source: cores.SourceFromString(a.cfg.DownloadSource),
+		Log: logLine,
 	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())

@@ -50,7 +50,7 @@ func installQuilt(ctx context.Context, req Request) (Result, error) {
 	err := run(ctx, req.Dir, req.JavaPath, []string{
 		"-jar", "quilt-installer.jar", "install", "server", req.MCVersion, loader,
 		"--install-dir=" + req.Dir, "--download-server", "--create-scripts",
-	}, filepath.Join(req.Dir, "install.log"))
+	}, filepath.Join(req.Dir, "install.log"), req.Log)
 	_ = os.Remove(installerPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("Quilt installer: %w", err)

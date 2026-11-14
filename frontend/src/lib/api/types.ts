@@ -90,6 +90,14 @@ export interface ServerSettings {
   memoryMB: number
 }
 
+export interface FileEntry {
+  name: string
+  path: string
+  dir: boolean
+  size: number
+  modTime: number
+}
+
 export interface WorldInfo {
   name: string
   seed: string

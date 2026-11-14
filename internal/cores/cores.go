@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,6 +29,7 @@ type Request struct {
 	JavaPath    string
 	Source      Source
 	Progress    func(Progress)
+	Log         func(string)
 }
 
 type Result struct {
@@ -67,9 +69,23 @@ func report(req Request, p Progress) {
 	if req.Progress != nil {
 		req.Progress(p)
 	}
+	if req.Log != nil {
+		switch p.Phase {
+		case "downloading":
+			if p.Message != "" {
+				req.Log(p.Message)
+			}
+		case "installing":
+			if p.Message != "" {
+				req.Log(p.Message)
+			}
+		}
+	}
 }
 
 func get(ctx context.Context, url string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		b, err := getOnce(ctx, url)
@@ -129,6 +145,9 @@ func download(ctx context.Context, url, dest, sha256sum, sha1sum string, req Req
 }
 
 func downloadOnce(ctx context.Context, url, dest, sha256sum, sha1sum string, req Request) error {
+	if req.Log != nil {
+		req.Log("下载 " + filepath.Base(dest))
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -190,7 +209,7 @@ func downloadOnce(ctx context.Context, url, dest, sha256sum, sha1sum string, req
 	return os.Rename(tmp, dest)
 }
 
-func run(ctx context.Context, dir, javaPath string, args []string, logPath string) error {
+func run(ctx context.Context, dir, javaPath string, args []string, logPath string, logFn func(string)) error {
 	cmd := exec.CommandContext(ctx, javaPath, args...)
 	cmd.Dir = dir
 	javaHome := filepath.Dir(filepath.Dir(javaPath))
@@ -204,9 +223,12 @@ func run(ctx context.Context, dir, javaPath string, args []string, logPath strin
 		defer f.Close()
 		out = f
 	}
-	cmd.Stdout = out
-	cmd.Stderr = out
-	if err := cmd.Run(); err != nil {
+	logger := &lineLogger{fn: logFn}
+	cmd.Stdout = io.MultiWriter(out, logger)
+	cmd.Stderr = io.MultiWriter(out, logger)
+	err := cmd.Run()
+	logger.Flush()
+	if err != nil {
 		if logPath != "" {
 			if detail := tailFile(logPath, 4096); detail != "" {
 				return fmt.Errorf("%s: %w: %s", filepath.Base(javaPath), err, detail)
@@ -215,6 +237,43 @@ func run(ctx context.Context, dir, javaPath string, args []string, logPath strin
 		return fmt.Errorf("%s: %w", filepath.Base(javaPath), err)
 	}
 	return nil
+}
+
+type lineLogger struct {
+	mu  sync.Mutex
+	buf []byte
+	fn  func(string)
+}
+
+func (l *lineLogger) Write(p []byte) (int, error) {
+	if l.fn == nil {
+		return len(p), nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.buf = append(l.buf, p...)
+	for {
+		idx := strings.IndexByte(string(l.buf), '\n')
+		if idx < 0 {
+			break
+		}
+		line := strings.TrimSpace(string(l.buf[:idx]))
+		l.buf = l.buf[idx+1:]
+		if line != "" {
+			l.fn(line)
+		}
+	}
+	return len(p), nil
+}
+
+func (l *lineLogger) Flush() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	line := strings.TrimSpace(string(l.buf))
+	l.buf = nil
+	if line != "" && l.fn != nil {
+		l.fn(line)
+	}
 }
 
 func tailFile(path string, limit int64) string {
