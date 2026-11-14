@@ -63,7 +63,7 @@ func (a *App) handleDeleteServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusNotFound, "not_available", "仅本地窗口可用")
 		return
 	}

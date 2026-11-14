@@ -150,7 +150,7 @@
 
 <Dialog bind:open={moreOpen} title={server.name} width={420}>
   <div class="more-list">
-    {#if app.meta?.shell === 'desktop'}
+    {#if app.meta?.auth.local}
       <button class="more-item" onclick={openFolder}>
         <Icon name="folder" size={17} />
         打开服务器文件夹
