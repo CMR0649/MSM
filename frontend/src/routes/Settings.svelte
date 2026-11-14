@@ -7,6 +7,7 @@
   import Toggle from '$lib/components/Toggle.svelte'
   import Dialog from '$lib/components/Dialog.svelte'
   import SetupDialog from '$lib/features/SetupDialog.svelte'
+  import JavaManager from '$lib/features/JavaManager.svelte'
   import { app } from '$lib/stores/app.svelte'
   import { theme, accents } from '$lib/stores/theme.svelte'
   import type { ThemeMode } from '$lib/stores/theme.svelte'
@@ -210,6 +211,8 @@
       </div>
     </section>
     {/if}
+
+    <JavaManager />
 
     <section class="card section">
       <div class="section-head"><h2>关于</h2></div>

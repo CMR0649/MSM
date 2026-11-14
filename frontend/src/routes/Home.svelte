@@ -11,7 +11,7 @@
   import Button from '$lib/components/Button.svelte'
   import Icon from '$lib/components/Icon.svelte'
   import Skeleton from '$lib/components/Skeleton.svelte'
-  import CreateServerDrawer from '$lib/features/CreateServerDrawer.svelte'
+  import CreateServerDialog from '$lib/features/CreateServerDialog.svelte'
 
   let query = $state('')
   let createOpen = $state(false)
@@ -124,7 +124,7 @@
   </main>
 </div>
 
-<CreateServerDrawer bind:open={createOpen} oncreated={onCreated} />
+<CreateServerDialog bind:open={createOpen} oncreated={onCreated} />
 
 <style>
   .page {

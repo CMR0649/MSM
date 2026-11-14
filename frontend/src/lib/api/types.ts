@@ -42,6 +42,45 @@ export interface Server {
   uptimeSeconds: number
   directory: string
   motd: string
+  javaPath?: string
+  javaVersion?: string
+}
+
+export interface JavaRuntime {
+  id: string
+  kind: string
+  version: string
+  major: number
+  lts: boolean
+  vendor: string
+  arch: string
+  path: string
+  home: string
+  source: 'managed' | 'system'
+  managed: boolean
+  disabled: boolean
+}
+
+export interface JavaList {
+  root: string
+  majors: number[]
+  runtimes: JavaRuntime[]
+}
+
+export interface JavaRecommendation {
+  mcVersion: string
+  requiredMajor: number
+  runtime?: JavaRuntime
+  disabledRuntime?: JavaRuntime
+}
+
+export interface JavaProgress {
+  jobId: string
+  major: number
+  phase: 'resolving' | 'downloading' | 'extracting' | 'installing' | 'done' | 'error'
+  downloaded: number
+  total: number
+  error?: string
 }
 
 export interface MetricPoint {
@@ -61,7 +100,7 @@ export interface ConsoleLine {
 }
 
 export interface WsEvent {
-  type: 'hello' | 'status' | 'metrics' | 'console' | 'created' | string
+  type: 'hello' | 'status' | 'metrics' | 'console' | 'created' | 'java' | string
   serverId?: string
   data?: unknown
 }

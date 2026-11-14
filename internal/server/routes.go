@@ -243,11 +243,54 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		Version     string `json:"version"`
 		Port        int    `json:"port"`
 		MemoryMB    int    `json:"memoryMB"`
+		JavaPath    string `json:"javaPath"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	srv, err := a.store.Create(req.Name, req.Core, req.CoreVersion, req.Version, req.Port, req.MemoryMB)
+	if strings.TrimSpace(req.Version) == "" {
+		req.Version = "1.21.4"
+	}
+	javaPath := strings.TrimSpace(req.JavaPath)
+	javaVersion := ""
+	requiredMajor, mapErr := a.java.RequiredMajor(r.Context(), req.Version)
+	if mapErr != nil {
+		writeErr(w, http.StatusBadRequest, "java_version_unknown", mapErr.Error())
+		return
+	}
+	if javaPath != "" {
+		if _, err := a.java.List(r.Context()); err != nil {
+			writeErr(w, http.StatusInternalServerError, "java_scan_failed", err.Error())
+			return
+		}
+		rt, err := a.java.FindByPath(javaPath)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "java_not_found", "Java 运行时不存在")
+			return
+		}
+		if rt.Disabled {
+			writeErr(w, http.StatusBadRequest, "java_disabled", "Java 运行时已被禁用")
+			return
+		}
+		if rt.Major != requiredMajor {
+			writeErr(w, http.StatusBadRequest, "java_mismatch", "Java 版本与 Minecraft 版本不匹配")
+			return
+		}
+		javaVersion = rt.Version
+	} else {
+		rec, err := a.java.Recommend(r.Context(), req.Version)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "java_version_unknown", err.Error())
+			return
+		}
+		if rec.Runtime == nil {
+			writeErr(w, http.StatusBadRequest, "java_required", "请先下载或启用 Java "+strconv.Itoa(rec.RequiredMajor))
+			return
+		}
+		javaPath = rec.Runtime.Path
+		javaVersion = rec.Runtime.Version
+	}
+	srv, err := a.store.Create(req.Name, req.Core, req.CoreVersion, req.Version, req.Port, req.MemoryMB, javaPath, javaVersion)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
 		return

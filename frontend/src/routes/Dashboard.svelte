@@ -165,6 +165,12 @@
         <span class="caption">版本</span>
         <span>{server.version}</span>
       </div>
+      {#if server.javaVersion}
+        <div class="meta-item">
+          <span class="caption">Java</span>
+          <span>{server.javaVersion}</span>
+        </div>
+      {/if}
       <div class="meta-item">
         <span class="caption">运行时长</span>
         <span>{running ? formatUptime(server.uptimeSeconds) : '—'}</span>

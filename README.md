@@ -2,7 +2,7 @@
 
 用 Go、Wails v3 与 Svelte 5 编写的 Minecraft Java 版服务器管理器。
 
-当前完成 **UI 阶段**：本地窗口与 Web UI 共用同一份前端与 API，服务器数据来自模拟层。Java 运行时下载、服务端核心安装与进程管理在后续步骤接入。
+当前完成 **UI 阶段与 Java 运行时管理**：本地窗口与 Web UI 共用同一份前端与 API，服务器数据来自模拟层；Java 运行时可扫描、下载、启用/禁用与删除。服务端核心安装与进程管理在后续步骤接入。
 
 ![主页](docs/screenshots/home-light.png)
 
@@ -12,15 +12,19 @@
 
 - 本地 UI（Wails v3 原生窗口，系统原生标题栏）与 Web UI 完全共用页面与接口。
 - `msm --web`：只启动 Web UI，不创建本地窗口。
-- 主页：无侧栏的服务器列表，支持搜索、启停、复制地址、创建服务器向导（模拟，可选核心版本）。
+- 主页：无侧栏的服务器列表，支持搜索、启停、复制地址、新建服务器弹窗（模拟，可选核心版本与自动匹配的 Java）。
 - 仪表盘：Cloudflare 式监控布局，CPU / 内存 / 玩家 / TPS / 网络 / 磁盘卡片，实时图表与控制台预览。
 - 控制台、日志、玩家、文件、世界、备份、模组/插件页面骨架。
-- 设置：主题、强调色、远程访问、验证方式（仅 Web）、关于、许可。
+- 设置：主题、强调色、远程访问、验证方式（仅本地）、Java 管理、关于、许可。
 - Web 访问验证：关闭 / 密码 / TOTP；初始化与重新初始化只能在本地窗口完成。
+- Java 管理：读取系统 Java、扫描 `./java/J8|J16|J17|J21|J25`、Zulu JDK 下载（校验 SHA-256）、启用/禁用、删除（仅托管运行时）；托管 Java 优先。
+- Java 版本按 Minecraft 版本自动匹配，快照版本通过 Mojang version manifest 解析；新建服务器时缺失 Java 可直接下载。
 - Noto Sans CJK SC 的 GB18030 子集（Regular / Medium / Bold）与 Maple Mono 本地嵌入；IconPark 图标。
 - 深色/浅色主题、响应式布局、`prefers-reduced-motion` 支持。
 
 ![深色仪表盘](docs/screenshots/dashboard-dark.png)
+
+![Java 管理](docs/screenshots/java-manager.png)
 
 ## 环境要求
 
@@ -63,7 +67,7 @@ go build -tags server -o bin/msm-server ./cmd/msm
 ./bin/msm auth reset   # 清除验证配置；桌面模式在设置里重新初始化，--web 模式下次启动会提示
 ```
 
-数据目录默认是系统用户配置目录下的 `MSM`（Linux：`~/.config/MSM`），可用 `--data-dir` 指定。
+MSM 是便携程序：配置保存在可执行文件同目录的 `MSM.conf`，Java 下载到同目录的 `java/J8|J16|J17|J21|J25`。程序目录需要可写。
 
 ## 开发
 
@@ -97,6 +101,18 @@ cd frontend
 MSM_URL=http://127.0.0.1:25580 MSM_PASSWORD=你的密码 npm run test:e2e
 ```
 
+## Java 版本对应
+
+| Minecraft | Java |
+|---|---|
+| ≤ 1.16.5 | 8 |
+| 1.17 / 1.17.1 | 16 |
+| 1.18 – 1.20.4 | 17 |
+| 1.20.5 – 1.21.11 | 21 |
+| ≥ 26.1 | 25 |
+
+下载源统一为 Azul Zulu JDK；快照版本读取 Mojang version manifest 的 `javaVersion.majorVersion`。
+
 ## 字体
 
 字体源文件不进入仓库。生成网页子集：
@@ -115,6 +131,7 @@ python3 scripts/fonts.py \
 - `cmd/msm/`：桌面 / `--web` 入口，`-tags server` 时只保留无头逻辑。
 - `internal/server/`：HTTP 路由、中间件、WebSocket。
 - `internal/auth/`：密码、TOTP、会话、CSRF、限速。
+- `internal/java/`：Java 扫描、版本映射、Zulu 下载、解压与运行时管理。
 - `internal/mock/`：UI 阶段的服务器与指标模拟层。
 - `internal/web/`：嵌入的前端产物。
 - `frontend/`：Svelte 5 + Vite 工程。

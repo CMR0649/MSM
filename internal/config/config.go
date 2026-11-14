@@ -33,9 +33,14 @@ type Auth struct {
 	TOTPSecret   string `json:"totpSecret,omitempty"`
 }
 
+type Java struct {
+	Disabled []string `json:"disabled,omitempty"`
+}
+
 type Config struct {
 	Web  Web  `json:"web"`
 	Auth Auth `json:"auth"`
+	Java Java `json:"java"`
 }
 
 func Default() *Config {
@@ -48,23 +53,25 @@ func Default() *Config {
 	}
 }
 
-func DataDir() (string, error) {
-	if v := os.Getenv("MSM_DATA_DIR"); v != "" {
-		return v, nil
-	}
-	base, err := os.UserConfigDir()
+// Home returns the directory containing the MSM executable. MSM is portable:
+// configuration and downloaded Java runtimes live next to the binary.
+func Home() (string, error) {
+	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "MSM"), nil
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return filepath.Dir(exe), nil
 }
 
 func DefaultPath() (string, error) {
-	dir, err := DataDir()
+	dir, err := Home()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "config.json"), nil
+	return filepath.Join(dir, "MSM.conf"), nil
 }
 
 func Load(path string) (*Config, error) {

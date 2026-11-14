@@ -2,6 +2,8 @@ import type {
   ApiErrorBody,
   AuthState,
   ConsoleLine,
+  JavaList,
+  JavaRecommendation,
   Meta,
   MetricPoint,
   Server,
@@ -111,7 +113,33 @@ export const api = {
     version: string
     port: number
     memoryMB: number
+    javaPath?: string
   }) => request<Server>('POST', '/servers', payload),
+
+  javaRuntimes: () => request<JavaList>('GET', '/java/runtimes'),
+  scanJava: () => request<JavaList>('POST', '/java/scan', {}),
+  recommendJava: (mcVersion: string) =>
+    request<JavaRecommendation>(
+      'GET',
+      `/java/recommend?mc=${encodeURIComponent(mcVersion)}`,
+    ),
+  downloadJava: (major: number, replace = false) =>
+    request<{ jobId: string }>('POST', '/java/download', { major, replace }),
+  javaJob: (id: string) =>
+    request<{ id: string; major: number; phase: string; downloaded: number; total: number; error?: string; done: boolean }>(
+      'GET',
+      `/java/jobs/${encodeURIComponent(id)}`,
+    ),
+  cancelJavaJob: (id: string) =>
+    request<{ canceling: boolean }>('POST', `/java/jobs/${encodeURIComponent(id)}/cancel`, {}),
+  disableJava: (id: string, disabled: boolean) =>
+    request<{ disabled: boolean }>(
+      'POST',
+      `/java/${encodeURIComponent(id)}/disabled`,
+      { disabled },
+    ),
+  deleteJava: (id: string) =>
+    request<{ deleted: boolean }>('DELETE', `/java/${encodeURIComponent(id)}`),
 
   openExternal: (url: string) =>
     request<{ ok: boolean }>('POST', '/system/open', { url }),

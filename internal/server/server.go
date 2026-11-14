@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/java"
 	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/web"
 )
@@ -25,6 +27,7 @@ type App struct {
 	cfg     *config.Config
 	cfgPath string
 	auth    *auth.Manager
+	java    *java.Manager
 	store   *mock.Store
 	hub     *hub
 	shell   string
@@ -50,6 +53,10 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 		devURL:      devURL,
 		localTokens: make(map[string]time.Time),
 	}
+	a.java = java.NewManager(cfg, cfgPath, filepath.Join(filepath.Dir(cfgPath), "java"))
+	a.java.SetOnProgress(func(progress java.DownloadProgress) {
+		a.hub.broadcast(mock.Event{Type: "java", Data: progress})
+	})
 	a.store.SetOnChange(func(ev mock.Event) {
 		a.hub.broadcast(ev)
 	})
@@ -57,6 +64,7 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 }
 
 func (a *App) Auth() *auth.Manager                   { return a.auth }
+func (a *App) Java() *java.Manager                   { return a.java }
 func (a *App) Config() *config.Config                { return a.cfg }
 func (a *App) SetOpenExternal(fn func(string) error) { a.openExternal = fn }
 
@@ -75,6 +83,15 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/web/reinitialize", a.handleReinitialize)
 	mux.HandleFunc("POST /api/v1/system/open", a.handleOpenExternal)
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
+
+	mux.HandleFunc("GET /api/v1/java/runtimes", a.require(a.handleJavaRuntimes))
+	mux.HandleFunc("POST /api/v1/java/scan", a.require(a.handleJavaScan))
+	mux.HandleFunc("GET /api/v1/java/recommend", a.require(a.handleJavaRecommend))
+	mux.HandleFunc("POST /api/v1/java/download", a.require(a.handleJavaDownload))
+	mux.HandleFunc("GET /api/v1/java/jobs/{id}", a.require(a.handleJavaJob))
+	mux.HandleFunc("POST /api/v1/java/jobs/{id}/cancel", a.require(a.handleJavaCancel))
+	mux.HandleFunc("POST /api/v1/java/{id}/disabled", a.require(a.handleJavaDisabled))
+	mux.HandleFunc("DELETE /api/v1/java/{id}", a.require(a.handleJavaDelete))
 
 	mux.HandleFunc("GET /api/v1/servers", a.require(a.handleServers))
 	mux.HandleFunc("POST /api/v1/servers", a.require(a.handleCreateServer))

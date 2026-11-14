@@ -1,5 +1,6 @@
 <script lang="ts">
-  import Drawer from '$lib/components/Drawer.svelte'
+  import Dialog from '$lib/components/Dialog.svelte'
+  import JavaDownloadDialog from '$lib/features/JavaDownloadDialog.svelte'
   import Button from '$lib/components/Button.svelte'
   import Icon from '$lib/components/Icon.svelte'
   import TextField from '$lib/components/TextField.svelte'
@@ -7,7 +8,7 @@
   import { api } from '$lib/api/client'
   import { errorMessage } from '$lib/format'
   import { toast } from '$lib/stores/toast.svelte'
-  import type { Server } from '$lib/api/types'
+  import type { JavaRecommendation, Server } from '$lib/api/types'
 
   let {
     open = $bindable(false),
@@ -25,7 +26,21 @@
     { id: 'Quilt', label: 'Quilt' },
     { id: 'Spigot', label: 'Spigot' },
   ]
-  const versions = ['1.21.4', '1.21.1', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2']
+  const versions = [
+    '26.1',
+    '1.21.11',
+    '1.21.4',
+    '1.21.1',
+    '1.20.6',
+    '1.20.5',
+    '1.20.4',
+    '1.20.1',
+    '1.19.4',
+    '1.18.2',
+    '1.17.1',
+    '1.16.5',
+    '1.12.2',
+  ]
   const coreVersions: Record<string, { label: string; options: string[] }> = {
     Paper: { label: '构建号', options: ['Build 423', 'Build 422', 'Build 421'] },
     Purpur: { label: '构建号', options: ['Build 2194', 'Build 2193', 'Build 2192'] },
@@ -64,9 +79,16 @@
   let memory = $state('4096')
   let submitting = $state(false)
   let error = $state('')
+  let javaRec = $state<JavaRecommendation | null>(null)
+  let javaLoading = $state(false)
+  let javaError = $state('')
+  let javaDownloadOpen = $state(false)
+  let javaDownloadMajor = $state(0)
+  let javaToken = 0
 
   const coreLabel = $derived(cores.find((item) => item.id === core)?.label ?? core)
   const coreVersionOptions = $derived(coreVersions[core] ?? null)
+  const javaRuntime = $derived(javaRec?.runtime ?? null)
 
   $effect(() => {
     if (!open) return
@@ -78,7 +100,56 @@
     port = '25569'
     memory = '4096'
     error = ''
+    javaRec = null
+    javaError = ''
   })
+
+  $effect(() => {
+    if (!open) return
+    const mc = version
+    const token = ++javaToken
+    javaRec = null
+    javaError = ''
+    javaLoading = true
+    api.recommendJava(mc)
+      .then((rec) => {
+        if (token === javaToken) javaRec = rec
+      })
+      .catch((err) => {
+        if (token === javaToken) javaError = errorMessage(err)
+      })
+      .finally(() => {
+        if (token === javaToken) javaLoading = false
+      })
+  })
+
+  async function refreshJava() {
+    const token = ++javaToken
+    javaError = ''
+    try {
+      javaRec = await api.recommendJava(version)
+    } catch (err) {
+      javaError = errorMessage(err)
+    } finally {
+      if (token === javaToken) javaLoading = false
+    }
+  }
+
+  function openJavaDownload() {
+    javaDownloadMajor = javaRec?.requiredMajor ?? 0
+    javaDownloadOpen = true
+  }
+
+  async function enableJava() {
+    const rt = javaRec?.disabledRuntime
+    if (!rt) return
+    try {
+      await api.disableJava(rt.id, false)
+      await refreshJava()
+    } catch (err) {
+      error = errorMessage(err)
+    }
+  }
 
   function chooseCore(id: string) {
     core = id
@@ -90,6 +161,10 @@
   function next() {
     error = ''
     if (step === 3) {
+      if (!javaRuntime) {
+        error = '请先下载或启用所需 Java'
+        return
+      }
       void submit()
       return
     }
@@ -120,6 +195,7 @@
         version,
         port: portNumber,
         memoryMB: Number(memory),
+        javaPath: javaRuntime?.path,
       })
       oncreated?.(server)
       open = false
@@ -132,7 +208,7 @@
   }
 </script>
 
-<Drawer bind:open title="新建服务器" width={520}>
+<Dialog bind:open title="新建服务器" width={720}>
   <div class="steps">
     <span class="step" class:active={step >= 1} class:done={step > 1}>核心</span>
     <span class="line"></span>
@@ -173,10 +249,37 @@
       <div class="summary">
         <div><span class="muted">核心</span><span>{coreLabel}{coreVersion ? ` ${coreVersion}` : ''}</span></div>
         <div><span class="muted">Minecraft</span><span>{version}</span></div>
+        <div>
+          <span class="muted">Java</span>
+          <span>{javaRuntime ? `${javaRuntime.kind} ${javaRuntime.version}` : `Java ${javaRec?.requiredMajor ?? ''} 未就绪`}</span>
+        </div>
         <div><span class="muted">内存</span><span>{Number(memory)} MB</span></div>
         <div><span class="muted">端口</span><span class="mono">{port}</span></div>
         <div><span class="muted">目录</span><span class="mono">servers/&lt;自动生成&gt;</span></div>
       </div>
+    </div>
+  {/if}
+
+  {#if step >= 2}
+    <div class="java-row">
+      <span class="java-label">Java</span>
+      {#if javaLoading}
+        <span class="muted">正在匹配…</span>
+      {:else if javaError}
+        <span class="java-error">{javaError}</span>
+      {:else if javaRuntime}
+        <span class="java-value">
+          {javaRuntime.kind} {javaRuntime.version}
+          <span class="muted">{javaRuntime.managed ? '托管' : '系统'}</span>
+        </span>
+        <span class="java-path mono" title={javaRuntime.path}>{javaRuntime.path}</span>
+      {:else if javaRec?.disabledRuntime}
+        <span class="java-missing">Java {javaRec.requiredMajor} 已禁用</span>
+        <Button variant="secondary" size="sm" onclick={enableJava}>启用</Button>
+      {:else}
+        <span class="java-missing">需要 Java {javaRec?.requiredMajor ?? ''}</span>
+        <Button variant="secondary" size="sm" onclick={openJavaDownload}>下载 Java</Button>
+      {/if}
     </div>
   {/if}
 
@@ -191,12 +294,23 @@
       {#if step > 1}
         <Button variant="secondary" onclick={back}>上一步</Button>
       {/if}
-      <Button variant="primary" loading={submitting} onclick={next}>
+      <Button
+        variant="primary"
+        loading={submitting}
+        disabled={step === 3 && !javaRuntime}
+        onclick={next}
+      >
         {step === 3 ? '创建服务器' : '下一步'}
       </Button>
     </div>
   {/snippet}
-</Drawer>
+</Dialog>
+
+<JavaDownloadDialog
+  bind:open={javaDownloadOpen}
+  initialMajor={javaDownloadMajor}
+  oninstalled={refreshJava}
+/>
 
 <style>
   .steps {
@@ -250,6 +364,41 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .java-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding: 10px 12px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .java-label {
+    color: var(--text-2);
+  }
+  .java-value {
+    color: var(--text);
+  }
+  .java-path {
+    color: var(--text-3);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .java-missing {
+    color: var(--warning);
+  }
+  .java-error {
+    color: var(--danger);
+  }
+  .java-row :global(.btn) {
+    margin-left: auto;
   }
   .summary {
     display: flex;

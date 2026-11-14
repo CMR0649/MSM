@@ -37,6 +37,8 @@ type Server struct {
 	UptimeSeconds int64   `json:"uptimeSeconds"`
 	Directory     string  `json:"directory"`
 	Motd          string  `json:"motd"`
+	JavaPath      string  `json:"javaPath,omitempty"`
+	JavaVersion   string  `json:"javaVersion,omitempty"`
 }
 
 type Point struct {
@@ -237,7 +239,7 @@ func (s *Store) setStatus(id, status string) {
 	s.emit(Event{Type: "status", ServerID: id, Data: status})
 }
 
-func (s *Store) Create(name, core, coreVersion, version string, port, memoryMB int) (Server, error) {
+func (s *Store) Create(name, core, coreVersion, version string, port, memoryMB int, javaPath, javaVersion string) (Server, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Server{}, fmt.Errorf("name is required")
@@ -264,6 +266,7 @@ func (s *Store) Create(name, core, coreVersion, version string, port, memoryMB i
 		ID: id, Name: name, Status: StatusStopped, Core: core, CoreVersion: coreVersion, Version: version,
 		Address: "192.168.1.10", Port: port, PlayersMax: 20, MemoryLimitMB: memoryMB,
 		Directory: "servers/" + id, Motd: name,
+		JavaPath: javaPath, JavaVersion: javaVersion,
 	}
 	s.add(*srv)
 	out := s.snapshotLocked(srv)
