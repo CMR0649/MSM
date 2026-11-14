@@ -96,6 +96,14 @@ export interface ServerSettings {
   memoryMB: number
 }
 
+export interface ModEntry {
+  name: string
+  file: string
+  enabled: boolean
+  size: number
+  modTime: number
+}
+
 export interface FileEntry {
   name: string
   path: string

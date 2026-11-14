@@ -8,12 +8,25 @@
   import Icon from '$lib/components/Icon.svelte'
   import Spinner from '$lib/components/Spinner.svelte'
   import EmptyState from '$lib/components/EmptyState.svelte'
+  import IconButton from '$lib/components/IconButton.svelte'
+  import Dialog from '$lib/components/Dialog.svelte'
+  import TextField from '$lib/components/TextField.svelte'
+  import { toast } from '$lib/stores/toast.svelte'
 
   let { server }: { server: Server } = $props()
   let path = $state('')
   let entries = $state<FileEntry[]>([])
   let loading = $state(true)
   let error = $state('')
+  let uploading = $state(false)
+  let input: HTMLInputElement | null = $state(null)
+  let createOpen = $state(false)
+  let createDir = $state(false)
+  let createName = $state('')
+  let creating = $state(false)
+  let deleteEntry = $state<FileEntry | null>(null)
+  let deleteOpen = $state(false)
+  let deleting = $state(false)
 
   const parts = $derived(path ? path.split('/') : [])
 
@@ -30,6 +43,54 @@
       error = errorMessage(err)
     } finally {
       loading = false
+    }
+  }
+
+  async function upload(files: File[]) {
+    if (files.length === 0) return
+    uploading = true
+    error = ''
+    try {
+      await api.uploadFiles(server.id, path, files)
+      await load(path)
+      toast.success(`已上传 ${files.length} 个文件`)
+    } catch (err) {
+      error = errorMessage(err)
+    } finally {
+      uploading = false
+    }
+  }
+
+  async function create() {
+    const name = createName.trim()
+    if (!name) return
+    creating = true
+    error = ''
+    try {
+      await api.createFile(server.id, path, name, createDir)
+      createOpen = false
+      createName = ''
+      await load(path)
+    } catch (err) {
+      error = errorMessage(err)
+    } finally {
+      creating = false
+    }
+  }
+
+  async function remove() {
+    if (!deleteEntry) return
+    deleting = true
+    try {
+      await api.deleteFile(server.id, deleteEntry.path)
+      deleteEntry = null
+      deleteOpen = false
+      await load(path)
+      toast.success('已删除')
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      deleting = false
     }
   }
 
@@ -56,10 +117,29 @@
 
 <div class="files-page">
   <PageHeader title="文件">
-    <Button variant="secondary" size="sm" onclick={() => load(path)} disabled={loading}>
-      刷新
+    <Button variant="secondary" size="sm" onclick={() => { createDir = false; createName = ''; createOpen = true }}>
+      <Icon name="plus" size={14} /> 新建文件
     </Button>
+    <Button variant="secondary" size="sm" onclick={() => { createDir = true; createName = ''; createOpen = true }}>
+      <Icon name="folder" size={14} /> 新建文件夹
+    </Button>
+    <Button variant="secondary" size="sm" onclick={() => input?.click()} disabled={uploading}>
+      <Icon name="upload" size={14} /> 上传
+    </Button>
+    <Button variant="secondary" size="sm" onclick={() => load(path)} disabled={loading}>刷新</Button>
   </PageHeader>
+
+  <input
+    bind:this={input}
+    class="file-input"
+    type="file"
+    multiple
+    onchange={(event) => {
+      const files = [...(event.currentTarget.files ?? [])]
+      event.currentTarget.value = ''
+      void upload(files)
+    }}
+  />
 
   <div class="crumbs">
     <button onclick={() => load('')}>服务器目录</button>
@@ -78,22 +158,63 @@
   {:else}
     <div class="card list">
       {#each entries as entry (entry.path)}
-        <button class="row" onclick={() => open(entry)}>
+        <div
+          class="row"
+          role="button"
+          tabindex="0"
+          onclick={() => open(entry)}
+          onkeydown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              open(entry)
+            }
+          }}
+        >
           <Icon name={entry.dir ? 'folderOpen' : 'fileHash'} size={18} />
           <span class="name">{entry.name}</span>
           <span class="meta">{entry.dir ? '目录' : formatSize(entry.size)}</span>
-          <Icon name={entry.dir ? 'arrowRight' : 'download'} size={14} />
-        </button>
+          <IconButton
+            name="delete"
+            label="删除"
+            size={14}
+            onclick={(event) => {
+              event.stopPropagation()
+              deleteEntry = entry
+              deleteOpen = true
+            }}
+          />
+        </div>
       {/each}
     </div>
   {/if}
 </div>
+
+<Dialog bind:open={createOpen} title={createDir ? '新建文件夹' : '新建文件'} width={420}>
+  <TextField label="名称" bind:value={createName} placeholder={createDir ? '文件夹名称' : '文件名'} />
+  {#snippet footer()}
+    <Button variant="subtle" onclick={() => (createOpen = false)}>取消</Button>
+    <Button variant="primary" loading={creating} disabled={!createName.trim()} onclick={create}>创建</Button>
+  {/snippet}
+</Dialog>
+
+<Dialog bind:open={deleteOpen} title="删除">
+  <p class="dialog-text">
+    确定删除 <strong>{deleteEntry?.name}</strong>{deleteEntry?.dir ? ' 及其全部内容' : ''}？
+  </p>
+  {#snippet footer()}
+    <Button variant="subtle" onclick={() => { deleteOpen = false; deleteEntry = null }}>取消</Button>
+    <Button variant="danger" loading={deleting} onclick={remove}>删除</Button>
+  {/snippet}
+</Dialog>
 
 <style>
   .files-page {
     height: 100%;
     overflow: auto;
     padding: 24px 28px 40px;
+  }
+  .file-input {
+    display: none;
   }
   .crumbs {
     display: flex;
@@ -122,6 +243,7 @@
     gap: 10px;
     width: 100%;
     padding: 10px 14px;
+    cursor: pointer;
     border-bottom: 1px solid var(--border);
     color: var(--text-2);
     text-align: left;
@@ -145,6 +267,12 @@
     color: var(--text-3);
     font-size: 11.5px;
     white-space: nowrap;
+  }
+  .dialog-text {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.7;
   }
   .loading {
     display: flex;

@@ -284,12 +284,6 @@
           </button>
         </div>
       </div>
-      {#if downloadSource === 'bmcl'}
-        <div class="source-note">
-          Minecraft、Fabric、Forge、NeoForge 使用 BMCLAPI 镜像；Paper、Purpur、Spigot 与 Quilt 仍使用官方源。
-          <a href="https://bmclapidoc.bangbang93.com/" target="_blank" rel="noreferrer">BMCLAPI 文档</a>
-        </div>
-      {/if}
     </section>
 
     <section class="card section">
@@ -498,14 +492,6 @@
     display: grid;
     grid-template-columns: 1fr 130px;
     gap: 12px;
-  }
-  .source-note {
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--text-3);
-  }
-  .source-note a {
-    color: var(--accent);
   }
   .warning {
     display: flex;

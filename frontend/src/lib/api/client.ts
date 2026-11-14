@@ -4,6 +4,7 @@ import type {
   ConsoleLine,
   FileEntry,
   JavaList,
+  ModEntry,
   JavaRecommendation,
   Meta,
   MetricPoint,
@@ -74,6 +75,27 @@ async function request<T>(
   return data as T
 }
 
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch('/api/v1' + path, {
+    method: 'POST',
+    headers: { 'X-MSM-CSRF': cookie('msm_csrf') },
+    credentials: 'same-origin',
+    body: form,
+  })
+  let data: unknown = null
+  try {
+    data = await res.json()
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) {
+    const err = (data ?? {}) as ApiErrorBody
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('msm:unauthorized'))
+    throw new ApiError(res.status, err.error?.code ?? 'http_' + res.status, err.error?.message ?? res.statusText)
+  }
+  return data as T
+}
+
 export const api = {
   meta: () => request<Meta>('GET', '/meta'),
   authState: () => request<AuthState>('GET', '/auth/state'),
@@ -116,6 +138,35 @@ export const api = {
     request<{ entries: FileEntry[] }>(
       'GET',
       `/servers/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
+    ),
+  createFile: (id: string, path: string, name: string, dir: boolean) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/files/create`, { path, name, dir }),
+  deleteFile: (id: string, path: string) =>
+    request<{ ok: boolean }>(
+      'DELETE',
+      `/servers/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
+    ),
+  uploadFiles: (id: string, path: string, files: File[]) => {
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    return upload<{ uploaded: number }>(
+      `/servers/${encodeURIComponent(id)}/files/upload?path=${encodeURIComponent(path)}`,
+      form,
+    )
+  },
+  mods: (id: string) =>
+    request<{ mods: ModEntry[] }>('GET', `/servers/${encodeURIComponent(id)}/mods`),
+  uploadMods: (id: string, files: File[]) => {
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    return upload<{ uploaded: number }>(`/servers/${encodeURIComponent(id)}/mods/upload`, form)
+  },
+  toggleMod: (id: string, file: string) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/mods/toggle`, { file }),
+  deleteMod: (id: string, file: string) =>
+    request<{ ok: boolean }>(
+      'DELETE',
+      `/servers/${encodeURIComponent(id)}/mods?file=${encodeURIComponent(file)}`,
     ),
   deleteServer: (id: string) =>
     request<{ deleted: boolean }>('DELETE', `/servers/${encodeURIComponent(id)}`),

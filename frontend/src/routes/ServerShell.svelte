@@ -13,6 +13,7 @@
   import ServerSettings from './ServerSettings.svelte'
   import World from './World.svelte'
   import Files from './Files.svelte'
+  import Mods from './Mods.svelte'
   import EmptyState from '$lib/components/EmptyState.svelte'
   import Button from '$lib/components/Button.svelte'
   import Skeleton from '$lib/components/Skeleton.svelte'
@@ -47,7 +48,6 @@
     { title: string; icon: 'files' | 'worlds' | 'backups' | 'mods' }
   > = {
     backups: { title: '备份', icon: 'backups' },
-    mods: { title: '模组 / 插件', icon: 'mods' },
   }
 
   const placeholder = $derived(placeholders[page] ?? null)
@@ -79,6 +79,8 @@
         <World {server} />
       {:else if page === 'files'}
         <Files {server} />
+      {:else if page === 'mods'}
+        <Mods {server} />
       {:else if placeholder}
         <PlaceholderPage title={placeholder.title} icon={placeholder.icon} />
       {:else}

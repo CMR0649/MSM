@@ -13,12 +13,29 @@
   let query = $state('')
   let loading = $state(true)
   let error = $state('')
+  let content: HTMLPreElement | null = $state(null)
+  let stick = true
 
   const filtered = $derived(
     query.trim()
       ? lines.filter((line) => line.toLowerCase().includes(query.trim().toLowerCase()))
       : lines,
   )
+
+  $effect(() => {
+    // Keep the newest log line visible unless the user has scrolled up.
+    void filtered
+    if (stick && content) {
+      requestAnimationFrame(() => {
+        if (content) content.scrollTop = content.scrollHeight
+      })
+    }
+  })
+
+  function onScroll() {
+    if (!content) return
+    stick = content.scrollHeight - content.scrollTop - content.clientHeight < 40
+  }
 
   onMount(() => {
     void load()
@@ -58,7 +75,7 @@
       <EmptyState icon="logs" title={query ? '没有匹配的日志' : '暂无日志'} />
     </div>
   {:else}
-    <pre class="card log-content">{filtered.join('\n')}</pre>
+    <pre bind:this={content} class="card log-content" onscroll={onScroll}>{filtered.join('\n')}</pre>
   {/if}
 </div>
 

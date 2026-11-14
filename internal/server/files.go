@@ -165,3 +165,102 @@ func sanitizeFilename(value string) string {
 	}
 	return value
 }
+
+func (a *App) handleCreatePath(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+		Dir  bool   `json:"dir"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		writeErr(w, http.StatusBadRequest, "invalid_name", "名称不能包含路径分隔符")
+		return
+	}
+	rel := strings.Trim(strings.TrimSpace(req.Path)+"/"+name, "/")
+	if err := a.store.CreatePath(r.PathValue("id"), rel, req.Dir); err != nil {
+		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) handleUploadFiles(w http.ResponseWriter, r *http.Request) {
+	a.handleUpload(w, r, r.URL.Query().Get("path"), false)
+}
+
+func (a *App) handleUploadMods(w http.ResponseWriter, r *http.Request) {
+	a.handleUpload(w, r, "mods", true)
+}
+
+func (a *App) handleUpload(w http.ResponseWriter, r *http.Request, rel string, mods bool) {
+	if err := r.ParseMultipartForm(128 << 20); err != nil {
+		writeErr(w, http.StatusBadRequest, "upload_failed", "上传内容无效")
+		return
+	}
+	files := r.MultipartForm.File["files"]
+	if len(files) == 0 {
+		writeErr(w, http.StatusBadRequest, "upload_failed", "没有文件")
+		return
+	}
+	for _, header := range files {
+		file, err := header.Open()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "upload_failed", err.Error())
+			return
+		}
+		if mods {
+			err = a.store.SaveMod(r.PathValue("id"), header.Filename, file)
+		} else {
+			err = a.store.SaveFile(r.PathValue("id"), rel, header.Filename, file)
+		}
+		file.Close()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "upload_failed", err.Error())
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"uploaded": len(files)})
+}
+
+func (a *App) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeletePath(r.PathValue("id"), r.URL.Query().Get("path")); err != nil {
+		writeErr(w, http.StatusBadRequest, "delete_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) handleMods(w http.ResponseWriter, r *http.Request) {
+	mods, err := a.store.Mods(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "mods_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"mods": mods})
+}
+
+func (a *App) handleToggleMod(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		File string `json:"file"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := a.store.ToggleMod(r.PathValue("id"), req.File); err != nil {
+		writeErr(w, http.StatusBadRequest, "mods_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) handleDeleteMod(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeleteMod(r.PathValue("id"), r.URL.Query().Get("file")); err != nil {
+		writeErr(w, http.StatusBadRequest, "mods_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
