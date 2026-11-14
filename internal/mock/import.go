@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 type ImportMeta struct {
@@ -77,7 +76,6 @@ func (s *Store) ImportZip(zipPath string, meta ImportMeta) (Server, error) {
 		JavaPath:      meta.JavaPath,
 		JavaVersion:   meta.JavaVersion,
 		Launcher:      meta.Launcher,
-		CreatedAt:     time.Now().Unix(),
 	}
 	if srv.Motd == "" {
 		srv.Motd = srv.Name

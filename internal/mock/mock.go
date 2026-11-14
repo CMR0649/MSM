@@ -51,7 +51,6 @@ type Server struct {
 	JavaVersion   string  `json:"javaVersion,omitempty"`
 	Launcher      string  `json:"launcher,omitempty"`
 	Error         string  `json:"error,omitempty"`
-	CreatedAt     int64   `json:"createdAt,omitempty"`
 }
 
 type Point struct {
@@ -145,7 +144,21 @@ func (s *Store) emit(ev Event) {
 }
 
 type persisted struct {
-	Servers []Server `json:"servers"`
+	Servers []persistedServer `json:"servers"`
+}
+
+// persistedServer is the durable part of a server. Runtime state comes from
+// the process, while port/motd/max-players come from server.properties.
+type persistedServer struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Core          string `json:"core"`
+	CoreVersion   string `json:"coreVersion"`
+	Version       string `json:"version"`
+	MemoryLimitMB int    `json:"memoryLimitMB"`
+	JavaPath      string `json:"javaPath,omitempty"`
+	JavaVersion   string `json:"javaVersion,omitempty"`
+	Launcher      string `json:"launcher,omitempty"`
 }
 
 func (s *Store) load() {
@@ -157,25 +170,50 @@ func (s *Store) load() {
 	if json.Unmarshal(b, &data) != nil {
 		return
 	}
-	for _, srv := range data.Servers {
-		srv.Status = StatusStopped
-		srv.Error = ""
-		srv.CPU = 0
-		srv.MemoryUsedMB = 0
-		srv.PlayersOnline = 0
-		srv.TPS = 0
-		srv.UptimeSeconds = 0
-		copy := srv
-		s.servers[copy.ID] = &copy
-		s.order = append(s.order, copy.ID)
+	for _, saved := range data.Servers {
+		if saved.ID == "" {
+			continue
+		}
+		dir := filepath.Join(s.root, saved.ID)
+		port := 25565
+		maxPlayers := 20
+		motd := saved.Name
+		if props, err := readProperties(filepath.Join(dir, "server.properties")); err == nil {
+			if v, err := strconv.Atoi(strings.TrimSpace(props["server-port"])); err == nil && v > 0 && v <= 65535 {
+				port = v
+			}
+			if v, err := strconv.Atoi(strings.TrimSpace(props["max-players"])); err == nil && v > 0 {
+				maxPlayers = v
+			}
+			if v := strings.TrimSpace(props["motd"]); v != "" {
+				motd = v
+			}
+		}
+		srv := Server{
+			ID: saved.ID, Name: saved.Name, Status: StatusStopped,
+			Core: saved.Core, CoreVersion: saved.CoreVersion, Version: saved.Version,
+			Address: localAddress(), Port: port, PlayersMax: maxPlayers,
+			MemoryLimitMB: saved.MemoryLimitMB, Directory: "servers/" + saved.ID,
+			Motd: motd, JavaPath: saved.JavaPath, JavaVersion: saved.JavaVersion,
+			Launcher: saved.Launcher,
+		}
+		s.servers[srv.ID] = &srv
+		s.order = append(s.order, srv.ID)
 	}
+	// Rewrite on load so legacy/runtime-only keys disappear from the file even
+	// before the first state change.
+	s.saveLocked()
 }
 
 func (s *Store) saveLocked() {
-	data := persisted{Servers: make([]Server, 0, len(s.order))}
+	data := persisted{Servers: make([]persistedServer, 0, len(s.order))}
 	for _, id := range s.order {
 		if srv, ok := s.servers[id]; ok {
-			data.Servers = append(data.Servers, *srv)
+			data.Servers = append(data.Servers, persistedServer{
+				ID: srv.ID, Name: srv.Name, Core: srv.Core, CoreVersion: srv.CoreVersion,
+				Version: srv.Version, MemoryLimitMB: srv.MemoryLimitMB,
+				JavaPath: srv.JavaPath, JavaVersion: srv.JavaVersion, Launcher: srv.Launcher,
+			})
 		}
 	}
 	b, err := json.MarshalIndent(data, "", "  ")
@@ -282,7 +320,6 @@ func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
 		JavaPath:      req.JavaPath,
 		JavaVersion:   req.JavaVersion,
 		Launcher:      result.Launcher,
-		CreatedAt:     time.Now().Unix(),
 	}
 	s.mu.Lock()
 	s.add(srv)
