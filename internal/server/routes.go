@@ -70,6 +70,7 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	if listen == "" {
 		listen = "127.0.0.1"
 	}
+	previous := a.cfg.Web
 	a.cfg.Web.Enabled = req.Enabled
 	a.cfg.Web.Listen = listen
 	a.cfg.Web.Port = req.Port
@@ -80,6 +81,13 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	a.StopWeb()
 	if req.Enabled {
 		if err := a.StartWeb(); err != nil {
+			// Keep the persisted state in sync with the listener that actually
+			// exists, and restore the previous listener when possible.
+			a.cfg.Web = previous
+			_ = a.cfg.Save(a.cfgPath)
+			if previous.Enabled {
+				_ = a.StartWeb()
+			}
 			writeErr(w, http.StatusBadGateway, "listen_failed", err.Error())
 			return
 		}

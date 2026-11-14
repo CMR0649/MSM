@@ -41,7 +41,8 @@
   let webEnabled = $state(app.meta?.web.enabled ?? false)
   let listen = $state(app.meta?.web.listen ?? '127.0.0.1')
   let port = $state(String(app.meta?.web.port ?? 25580))
-  let savingWeb = $state(false)
+  let applyingWeb = $state(false)
+  let pendingEnable = $state(false)
   let webError = $state('')
 
   let setupOpen = $state(false)
@@ -53,39 +54,59 @@
   const auth = $derived(app.meta?.auth)
   const shell = $derived(app.meta?.shell ?? 'web')
   const currentMode = $derived(auth?.mode ?? '')
+  const localUI = $derived(shell === 'desktop' && auth?.local === true)
   const nonLoopback = $derived(
     listen !== '127.0.0.1' && listen !== 'localhost' && listen !== '::1',
   )
-  const canSave = $derived(!webEnabled || currentMode !== '')
 
   function onWebToggle(value: boolean) {
+    if (!localUI) {
+      webEnabled = app.meta?.web.enabled ?? false
+      return
+    }
+    if (value && currentMode === '') {
+      webEnabled = false
+      pendingEnable = true
+      setupOpen = true
+      return
+    }
+    pendingEnable = false
     webEnabled = value
-    if (value && shell === 'desktop' && currentMode === '') setupOpen = true
+    void applyWeb(value, true)
   }
 
-  async function saveWeb() {
+  async function applyWeb(enabled = webEnabled, notify = false) {
+    if (!localUI || applyingWeb) return
     webError = ''
-    const portNumber = Number(port)
-    if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
-      webError = '端口需要在 1–65535 之间'
+    const previous = app.meta?.web.enabled ?? false
+    const parsedPort = Number(port)
+    const portValid = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+    const listenValue = listen.trim()
+    if (enabled && (!portValid || !listenValue)) {
+      webError = !portValid ? '端口需要在 1–65535 之间' : '请填写监听地址'
+      webEnabled = previous
       return
     }
-    if (!listen.trim()) {
-      webError = '请填写监听地址'
-      return
-    }
-    savingWeb = true
+    const portNumber = portValid ? parsedPort : (app.meta?.web.port ?? 25580)
+    const listenToUse = listenValue || (app.meta?.web.listen ?? '127.0.0.1')
+    applyingWeb = true
     try {
-      const res = await api.updateWeb({ enabled: webEnabled, listen: listen.trim(), port: portNumber })
+      await api.updateWeb({ enabled, listen: listenToUse, port: portNumber })
       if (app.meta) {
-        app.meta.web = { enabled: webEnabled, listen: listen.trim(), port: portNumber }
+        app.meta.web = { enabled, listen: listenToUse, port: portNumber }
       }
-      toast.success(res.restartRequired ? '已保存，重启后生效' : '已保存')
+      if (notify) toast.success(enabled ? 'Web UI 已启用' : 'Web UI 已关闭')
     } catch (error) {
       webError = errorMessage(error)
+      webEnabled = previous
     } finally {
-      savingWeb = false
+      applyingWeb = false
     }
+  }
+
+  function applyWebFields() {
+    if (!localUI) return
+    void applyWeb(webEnabled, false)
   }
 
   function beginSetup() {
@@ -110,7 +131,11 @@
   async function onSetupComplete() {
     await app.refreshMeta()
     toast.success('初始化完成')
-    if (webEnabled) await saveWeb()
+    if (pendingEnable) {
+      pendingEnable = false
+      webEnabled = true
+      await applyWeb(true, true)
+    }
   }
 
   function showLicense(name: string) {
@@ -182,15 +207,15 @@
       </div>
     </section>
 
-    {#if shell === 'desktop'}
+    {#if localUI}
     <section class="card section">
       <div class="section-head"><h2>远程访问</h2></div>
-      <Toggle label="启用 Web UI" bind:checked={webEnabled} onchange={onWebToggle} />
+      <Toggle label="启用 Web UI" bind:checked={webEnabled} disabled={applyingWeb} onchange={onWebToggle} />
       <div class="form-row">
-        <TextField label="监听地址" bind:value={listen} />
-        <TextField label="端口" bind:value={port} inputmode="numeric" />
+        <TextField label="监听地址" bind:value={listen} disabled={applyingWeb} onchange={applyWebFields} />
+        <TextField label="端口" bind:value={port} inputmode="numeric" disabled={applyingWeb} onchange={applyWebFields} />
       </div>
-      {#if shell === 'desktop' && (webEnabled || currentMode !== '')}
+      {#if localUI && (webEnabled || currentMode !== '')}
         <div class="row auth-row">
           <span class="row-label">访问验证</span>
           <span class="mode-value">{modeLabel[currentMode] ?? currentMode}</span>
@@ -206,9 +231,6 @@
         </div>
       {/if}
       {#if webError}<div class="error">{webError}</div>{/if}
-      <div class="actions">
-        <Button variant="primary" loading={savingWeb} disabled={!canSave} onclick={saveWeb}>保存</Button>
-      </div>
     </section>
     {/if}
 
@@ -362,10 +384,6 @@
     display: grid;
     grid-template-columns: 1fr 130px;
     gap: 12px;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
   }
   .warning {
     display: flex;

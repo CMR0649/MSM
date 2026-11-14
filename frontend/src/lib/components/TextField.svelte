@@ -18,6 +18,7 @@
     inputmode,
     maxlength,
     oninput,
+    onchange,
     onkeydown,
   }: {
     value?: string
@@ -34,6 +35,7 @@
     inputmode?: 'text' | 'numeric'
     maxlength?: number
     oninput?: (event: Event) => void
+    onchange?: (event: Event) => void
     onkeydown?: (event: KeyboardEvent) => void
   } = $props()
 </script>
@@ -53,6 +55,7 @@
       {maxlength}
       bind:value
       {oninput}
+      {onchange}
       {onkeydown}
       aria-invalid={!!error}
     />
