@@ -40,6 +40,12 @@
 
   let downloadSource = $state<'official' | 'bmcl'>(app.meta?.downloadSource ?? 'official')
   let updatingSource = $state(false)
+  let proxyEnabled = $state(app.meta?.proxy?.enabled ?? false)
+  let proxyType = $state<'http' | 'socks5'>((app.meta?.proxy?.type as 'http' | 'socks5') ?? 'http')
+  let proxyHost = $state(app.meta?.proxy?.host ?? '')
+  let proxyPort = $state(String(app.meta?.proxy?.port || 80))
+  let savingProxy = $state(false)
+  let proxyError = $state('')
   let webEnabled = $state(app.meta?.web.enabled ?? false)
   let listen = $state(app.meta?.web.listen ?? '127.0.0.1')
   let port = $state(String(app.meta?.web.port ?? 25580))
@@ -78,6 +84,34 @@
       toast.error(errorMessage(error))
     } finally {
       updatingSource = false
+    }
+  }
+
+  async function saveProxy() {
+    proxyError = ''
+    const port = Number(proxyPort)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      proxyError = '端口需要在 1–65535 之间'
+      return
+    }
+    if (proxyEnabled && !proxyHost.trim()) {
+      proxyError = '代理服务器不能为空'
+      return
+    }
+    savingProxy = true
+    try {
+      const res = await api.updateProxy({
+        enabled: proxyEnabled,
+        type: proxyType,
+        host: proxyHost.trim(),
+        port,
+      })
+      if (app.meta) app.meta.proxy = res.proxy
+      toast.success('代理设置已保存，重启后生效')
+    } catch (error) {
+      proxyError = errorMessage(error)
+    } finally {
+      savingProxy = false
     }
   }
 
@@ -258,6 +292,30 @@
       {/if}
     </section>
 
+    <section class="card section">
+      <div class="section-head">
+        <h2>代理</h2>
+        <span class="head-note">以下设置重启后生效</span>
+      </div>
+      <Toggle
+        label="为下载任务启用代理"
+        bind:checked={proxyEnabled}
+        onchange={saveProxy}
+      />
+      <div class="row">
+        <span class="row-label">代理类型</span>
+        <div class="segmented">
+          <button class:active={proxyType === 'http'} onclick={() => { proxyType = 'http'; saveProxy() }}>HTTP</button>
+          <button class:active={proxyType === 'socks5'} onclick={() => { proxyType = 'socks5'; saveProxy() }}>SOCKS5</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <TextField label="服务器" bind:value={proxyHost} onchange={saveProxy} />
+        <TextField label="端口" bind:value={proxyPort} inputmode="numeric" onchange={saveProxy} />
+      </div>
+      {#if proxyError}<div class="error">{proxyError}</div>{/if}
+    </section>
+
     {#if localUI}
     <section class="card section">
       <div class="section-head"><h2>远程访问</h2></div>
@@ -369,10 +427,20 @@
     flex-direction: column;
     gap: 14px;
   }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
   .section-head h2 {
     margin: 0;
     font-size: 15px;
     font-weight: 500;
+  }
+  .head-note {
+    color: var(--text-3);
+    font-size: 11.5px;
   }
   .row {
     display: flex;

@@ -7,6 +7,8 @@
     title,
     description,
     width = 440,
+    closeOnBackdrop = true,
+    onbeforeclose,
     children,
     footer,
   }: {
@@ -14,6 +16,8 @@
     title: string
     description?: string
     width?: number
+    closeOnBackdrop?: boolean
+    onbeforeclose?: () => boolean | void
     children: Snippet
     footer?: Snippet
   } = $props()
@@ -25,13 +29,22 @@
     if (open && !dialog.open) dialog.showModal()
     else if (!open && dialog.open) dialog.close()
   })
+
+  function requestClose() {
+    if (onbeforeclose && onbeforeclose() === false) return
+    open = false
+  }
 </script>
 
 <dialog
   bind:this={dialog}
   onclose={() => (open = false)}
+  oncancel={(event) => {
+    event.preventDefault()
+    requestClose()
+  }}
   onclick={(event) => {
-    if (event.target === dialog) open = false
+    if (event.target === dialog && closeOnBackdrop) requestClose()
   }}
 >
   <div class="panel" style:width="{width}px">
@@ -40,7 +53,7 @@
         <h2>{title}</h2>
         {#if description}<p>{description}</p>{/if}
       </div>
-      <IconButton name="close" label="关闭" onclick={() => (open = false)} />
+      <IconButton name="close" label="关闭" onclick={requestClose} />
     </header>
     <div class="body">{@render children()}</div>
     {#if footer}<footer class="foot">{@render footer()}</footer>{/if}

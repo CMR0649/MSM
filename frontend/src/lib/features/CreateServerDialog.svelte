@@ -63,6 +63,7 @@
   let installLines = $state<string[]>([])
   let installDone = $state(false)
   let installError = $state('')
+  let closeConfirmOpen = $state(false)
   let javaToken = 0
   let mcToken = 0
   let loaderToken = 0
@@ -197,6 +198,14 @@
     }
   }
 
+  function beforeClose() {
+    if (step === 4 && submitting) {
+      closeConfirmOpen = true
+      return false
+    }
+    return true
+  }
+
   function chooseCore(id: string) {
     core = id
     error = ''
@@ -285,7 +294,13 @@
   }
 </script>
 
-<Dialog bind:open title="新建服务器" width={720}>
+<Dialog
+  bind:open
+  title="新建服务器"
+  width={720}
+  closeOnBackdrop={step !== 4}
+  onbeforeclose={beforeClose}
+>
   <div class="steps">
     <span class="step" class:active={step >= 1} class:done={step > 1}>核心</span>
     <span class="line"></span>
@@ -433,6 +448,20 @@
   {/snippet}
 </Dialog>
 
+<Dialog bind:open={closeConfirmOpen} title="安装尚未完成">
+  <p class="dialog-text">关闭窗口后安装仍会在后台继续。确定要关闭窗口吗？</p>
+  {#snippet footer()}
+    <Button variant="subtle" onclick={() => (closeConfirmOpen = false)}>继续等待</Button>
+    <Button
+      variant="danger"
+      onclick={() => {
+        closeConfirmOpen = false
+        open = false
+      }}
+    >关闭窗口</Button>
+  {/snippet}
+</Dialog>
+
 <JavaDownloadDialog
   bind:open={javaDownloadOpen}
   initialMajor={javaDownloadMajor}
@@ -565,6 +594,12 @@
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-word;
+  }
+  .dialog-text {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.7;
   }
   .error {
     display: flex;

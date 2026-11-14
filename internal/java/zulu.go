@@ -10,9 +10,22 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/CMR0649/MSM/internal/config"
 )
 
 const zuluAPIBase = "https://api.azul.com/metadata/v1/zulu/packages"
+
+var proxyTransport http.RoundTripper = http.DefaultTransport
+
+func SetProxy(proxy config.Proxy) error {
+	transport, err := proxy.Transport()
+	if err != nil {
+		return err
+	}
+	proxyTransport = transport
+	return nil
+}
 
 type zuluItem struct {
 	Name          string `json:"name"`
@@ -46,7 +59,7 @@ type zuluClient struct {
 
 func newZuluClient() *zuluClient {
 	return &zuluClient{
-		httpClient: &http.Client{Timeout: 2 * time.Minute},
+		httpClient: &http.Client{Transport: proxyTransport, Timeout: 2 * time.Minute},
 		baseURL:    zuluAPIBase,
 		osName:     zuluOS(runtime.GOOS),
 		archName:   zuluArch(runtime.GOARCH),

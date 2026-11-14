@@ -154,6 +154,8 @@ export const api = {
     ),
   updateDownloadSource: (source: 'official' | 'bmcl') =>
     request<{ source: string }>('POST', '/settings/download', { source }),
+  updateProxy: (proxy: { enabled: boolean; type: 'http' | 'socks5'; host: string; port: number }) =>
+    request<{ proxy: Meta['proxy']; restartRequired: boolean }>('POST', '/settings/proxy', proxy),
 
   javaRuntimes: () => request<JavaList>('GET', '/java/runtimes'),
   scanJava: () => request<JavaList>('POST', '/java/scan', {}),

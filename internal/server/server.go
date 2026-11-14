@@ -18,6 +18,7 @@ import (
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/cores"
 	"github.com/CMR0649/MSM/internal/java"
 	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/web"
@@ -52,6 +53,12 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 		shell:       shell,
 		devURL:      devURL,
 		localTokens: make(map[string]time.Time),
+	}
+	if err := cores.SetProxy(cfg.Proxy); err != nil {
+		slog.Error("configure download proxy", "error", err)
+	}
+	if err := java.SetProxy(cfg.Proxy); err != nil {
+		slog.Error("configure java proxy", "error", err)
 	}
 	a.java = java.NewManager(cfg, cfgPath, filepath.Join(filepath.Dir(cfgPath), "java"))
 	a.java.SetOnProgress(func(progress java.DownloadProgress) {
@@ -88,6 +95,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/minecraft/versions", a.require(a.handleMinecraftVersions))
 	mux.HandleFunc("GET /api/v1/cores/versions", a.require(a.handleCoreVersions))
 	mux.HandleFunc("POST /api/v1/settings/download", a.require(a.handleDownloadSource))
+	mux.HandleFunc("POST /api/v1/settings/proxy", a.require(a.handleProxy))
 	mux.HandleFunc("GET /api/v1/java/runtimes", a.require(a.handleJavaRuntimes))
 	mux.HandleFunc("POST /api/v1/java/scan", a.require(a.handleJavaScan))
 	mux.HandleFunc("GET /api/v1/java/recommend", a.require(a.handleJavaRecommend))

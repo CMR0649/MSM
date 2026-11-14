@@ -16,13 +16,14 @@ import (
 )
 
 type metaResponse struct {
-	Version        string      `json:"version"`
-	Commit         string      `json:"commit"`
-	Shell          string      `json:"shell"`
-	Dev            bool        `json:"dev"`
-	Auth           auth.State  `json:"auth"`
-	Web            webSettings `json:"web"`
-	DownloadSource string      `json:"downloadSource"`
+	Version        string       `json:"version"`
+	Commit         string       `json:"commit"`
+	Shell          string       `json:"shell"`
+	Dev            bool         `json:"dev"`
+	Auth           auth.State   `json:"auth"`
+	Web            webSettings  `json:"web"`
+	DownloadSource string       `json:"downloadSource"`
+	Proxy          config.Proxy `json:"proxy"`
 }
 
 type webSettings struct {
@@ -44,6 +45,7 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 			Port:    a.cfg.Web.Port,
 		},
 		DownloadSource: a.cfg.DownloadSource,
+		Proxy:          a.cfg.Proxy,
 	})
 }
 

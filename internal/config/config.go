@@ -42,6 +42,7 @@ type Config struct {
 	Auth           Auth   `json:"auth"`
 	Java           Java   `json:"java"`
 	DownloadSource string `json:"downloadSource,omitempty"`
+	Proxy          Proxy  `json:"proxy"`
 }
 
 func Default() *Config {
@@ -52,6 +53,7 @@ func Default() *Config {
 			Port:    25580,
 		},
 		DownloadSource: "official",
+		Proxy:          Proxy{Type: "http", Port: 80},
 	}
 }
 
@@ -97,6 +99,12 @@ func Load(path string) (*Config, error) {
 	if cfg.DownloadSource == "" {
 		cfg.DownloadSource = "official"
 	}
+	if cfg.Proxy.Type == "" {
+		cfg.Proxy.Type = "http"
+	}
+	if cfg.Proxy.Port == 0 {
+		cfg.Proxy.Port = 80
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -116,6 +124,9 @@ func (c *Config) Validate() error {
 	case "", "official", "bmcl":
 	default:
 		return fmt.Errorf("unknown download source %q", c.DownloadSource)
+	}
+	if err := c.Proxy.Validate(); err != nil {
+		return err
 	}
 	return nil
 }

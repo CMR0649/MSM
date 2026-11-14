@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/CMR0649/MSM/internal/config"
 	"github.com/CMR0649/MSM/internal/cores"
 )
 
@@ -29,6 +30,29 @@ func (a *App) handleCoreVersions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"versions": list})
+}
+
+func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
+	var req config.Proxy
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Type == "" {
+		req.Type = "http"
+	}
+	if req.Port == 0 {
+		req.Port = 80
+	}
+	if err := req.Validate(); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+		return
+	}
+	a.cfg.Proxy = req
+	if err := a.cfg.Save(a.cfgPath); err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"proxy": req, "restartRequired": true})
 }
 
 func (a *App) handleDownloadSource(w http.ResponseWriter, r *http.Request) {

@@ -79,7 +79,7 @@
     <div class="card list">
       {#each entries as entry (entry.path)}
         <button class="row" onclick={() => open(entry)}>
-          <Icon name={entry.dir ? 'folder' : 'files'} size={18} />
+          <Icon name={entry.dir ? 'folderOpen' : 'fileHash'} size={18} />
           <span class="name">{entry.name}</span>
           <span class="meta">{entry.dir ? '目录' : formatSize(entry.size)}</span>
           <Icon name={entry.dir ? 'arrowRight' : 'download'} size={14} />

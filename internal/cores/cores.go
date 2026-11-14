@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/CMR0649/MSM/internal/config"
 )
 
 type Progress struct {
@@ -38,6 +41,17 @@ type Result struct {
 }
 
 var httpClient = &http.Client{Timeout: 0}
+var activeProxy config.Proxy
+
+func SetProxy(proxy config.Proxy) error {
+	transport, err := proxy.Transport()
+	if err != nil {
+		return err
+	}
+	activeProxy = proxy
+	httpClient.Transport = transport
+	return nil
+}
 
 func Install(ctx context.Context, req Request) (Result, error) {
 	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
@@ -210,10 +224,16 @@ func downloadOnce(ctx context.Context, url, dest, sha256sum, sha1sum string, req
 }
 
 func run(ctx context.Context, dir, javaPath string, args []string, logPath string, logFn func(string)) error {
+	proxyArgs := proxyJavaArgs(activeProxy)
+	args = append(proxyArgs, args...)
 	cmd := exec.CommandContext(ctx, javaPath, args...)
 	cmd.Dir = dir
 	javaHome := filepath.Dir(filepath.Dir(javaPath))
-	cmd.Env = append(os.Environ(), "JAVA_HOME="+javaHome, "PATH="+filepath.Dir(javaPath)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env := append(os.Environ(), "JAVA_HOME="+javaHome, "PATH="+filepath.Dir(javaPath)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if len(proxyArgs) > 0 {
+		env = append(env, "JAVA_TOOL_OPTIONS="+strings.Join(proxyArgs, " "))
+	}
+	cmd.Env = env
 	var out io.Writer = io.Discard
 	if logPath != "" {
 		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
@@ -309,4 +329,29 @@ func findFile(dir, pattern string) (string, error) {
 		return "", fmt.Errorf("no file matching %s", pattern)
 	}
 	return matches[0], nil
+}
+
+func proxyJavaArgs(proxy config.Proxy) []string {
+	if !proxy.Enabled {
+		return nil
+	}
+	host := strings.TrimSpace(proxy.Host)
+	if host == "" {
+		return nil
+	}
+	port := strconv.Itoa(proxy.Port)
+	if proxy.Type == "socks5" {
+		return []string{
+			"-DsocksProxyHost=" + host,
+			"-DsocksProxyPort=" + port,
+			"-Djava.net.useSystemProxies=false",
+		}
+	}
+	return []string{
+		"-Dhttp.proxyHost=" + host,
+		"-Dhttp.proxyPort=" + port,
+		"-Dhttps.proxyHost=" + host,
+		"-Dhttps.proxyPort=" + port,
+		"-Djava.net.useSystemProxies=false",
+	}
 }

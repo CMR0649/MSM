@@ -21,6 +21,12 @@ export interface Meta {
     port: number
   }
   downloadSource: 'official' | 'bmcl'
+  proxy: {
+    enabled: boolean
+    type: 'http' | 'socks5'
+    host: string
+    port: number
+  }
 }
 
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'error'
