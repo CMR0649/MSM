@@ -22,6 +22,14 @@ func (a *App) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+func (a *App) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeleteBackup(r.PathValue("id"), r.URL.Query().Get("name")); err != nil {
+		writeErr(w, http.StatusBadRequest, "delete_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`

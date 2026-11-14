@@ -60,6 +60,12 @@ func TestBackupAndRestore(t *testing.T) {
 	if string(got) != "newer" {
 		t.Fatalf("world-backup was not replaced: %q", got)
 	}
+	if err := s.DeleteBackup("abc", info.Name); err != nil {
+		t.Fatal(err)
+	}
+	if backups, _ := s.Backups("abc"); len(backups) != 0 {
+		t.Fatalf("backups after delete = %+v", backups)
+	}
 }
 
 func TestImportZip(t *testing.T) {

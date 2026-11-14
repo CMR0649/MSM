@@ -152,7 +152,7 @@
   <div class="more-list">
     {#if app.meta?.auth.local}
       <button class="more-item" onclick={openFolder}>
-        <Icon name="folder" size={17} />
+        <Icon name="folderOpen" size={17} />
         打开服务器文件夹
       </button>
     {/if}

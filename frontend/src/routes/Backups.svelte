@@ -19,6 +19,9 @@
   let restoreTarget = $state<BackupInfo | null>(null)
   let restoreOpen = $state(false)
   let restoring = $state(false)
+  let deleteTarget = $state<BackupInfo | null>(null)
+  let deleteOpen = $state(false)
+  let deleting = $state(false)
 
   const stopped = $derived(server.status === 'stopped')
 
@@ -66,6 +69,22 @@
     }
   }
 
+  async function remove() {
+    if (!deleteTarget) return
+    deleting = true
+    try {
+      await api.deleteBackup(server.id, deleteTarget.name)
+      deleteTarget = null
+      deleteOpen = false
+      await load()
+      toast.success('备份已删除')
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      deleting = false
+    }
+  }
+
   function formatSize(bytes: number) {
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -102,17 +121,34 @@
             <span class="name mono">{backup.name}</span>
             <span class="meta">{formatTime(backup.modTime)} · {formatSize(backup.size)}</span>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!stopped}
-            onclick={() => { restoreTarget = backup; restoreOpen = true }}
-          >恢复</Button>
+          <div class="actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!stopped}
+              onclick={() => { restoreTarget = backup; restoreOpen = true }}
+            >恢复</Button>
+            <Button
+              variant="subtle"
+              size="sm"
+              onclick={() => { deleteTarget = backup; deleteOpen = true }}
+            >
+              <Icon name="delete" size={14} /> 删除
+            </Button>
+          </div>
         </div>
       {/each}
     </div>
   {/if}
 </div>
+
+<Dialog bind:open={deleteOpen} title="删除备份">
+  <p class="dialog-text">确定删除 <strong class="mono">{deleteTarget?.name}</strong>？</p>
+  {#snippet footer()}
+    <Button variant="subtle" onclick={() => { deleteOpen = false; deleteTarget = null }}>取消</Button>
+    <Button variant="danger" loading={deleting} onclick={remove}>删除</Button>
+  {/snippet}
+</Dialog>
 
 <Dialog bind:open={restoreOpen} title="恢复存档">
   <p class="dialog-text">
@@ -144,6 +180,11 @@
   }
   .row:last-child {
     border-bottom: none;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   .names {
     flex: 1;

@@ -203,3 +203,21 @@ func zipDir(src, dest string) error {
 	}
 	return zw.Close()
 }
+
+func (s *Store) DeleteBackup(id, name string) error {
+	dir, err := s.Dir(id)
+	if err != nil {
+		return err
+	}
+	if name == "" || filepath.Base(name) != name || !strings.HasSuffix(strings.ToLower(name), ".zip") {
+		return fmt.Errorf("无效的备份文件")
+	}
+	target := filepath.Join(dir, "backup", name)
+	if err := os.Remove(target); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("备份文件不存在")
+		}
+		return err
+	}
+	return nil
+}

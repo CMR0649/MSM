@@ -128,6 +128,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/servers/{id}/backups", a.require(a.handleBackups))
 	mux.HandleFunc("POST /api/v1/servers/{id}/backups", a.require(a.handleCreateBackup))
 	mux.HandleFunc("POST /api/v1/servers/{id}/backups/restore", a.require(a.handleRestoreBackup))
+	mux.HandleFunc("DELETE /api/v1/servers/{id}/backups", a.require(a.handleDeleteBackup))
 	mux.HandleFunc("POST /api/v1/servers/{id}/files/create", a.require(a.handleCreatePath))
 	mux.HandleFunc("POST /api/v1/servers/{id}/files/upload", a.require(a.handleUploadFiles))
 	mux.HandleFunc("DELETE /api/v1/servers/{id}/files", a.require(a.handleDeleteFile))

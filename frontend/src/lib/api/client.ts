@@ -196,6 +196,11 @@ export const api = {
     request<BackupInfo>('POST', `/servers/${encodeURIComponent(id)}/backups`, {}),
   restoreBackup: (id: string, name: string) =>
     request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/backups/restore`, { name }),
+  deleteBackup: (id: string, name: string) =>
+    request<{ ok: boolean }>(
+      'DELETE',
+      `/servers/${encodeURIComponent(id)}/backups?name=${encodeURIComponent(name)}`,
+    ),
   deleteServer: (id: string) =>
     request<{ deleted: boolean }>('DELETE', `/servers/${encodeURIComponent(id)}`),
   openFolder: (id: string, path = '') =>
