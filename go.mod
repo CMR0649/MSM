@@ -3,6 +3,7 @@ module github.com/CMR0649/MSM
 go 1.26.0
 
 require (
+	github.com/Tnze/go-mc v1.20.2
 	github.com/coder/websocket v1.8.15
 	github.com/pquerna/otp v1.5.0
 	github.com/wailsapp/wails/v3 v3.0.0

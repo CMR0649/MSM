@@ -19,7 +19,8 @@ type fabricInstaller struct {
 
 func installFabric(ctx context.Context, req Request) (Result, error) {
 	var loaders []fabricLoader
-	if err := getJSON(ctx, "https://meta.fabricmc.net/v2/versions/loader/"+req.MCVersion, &loaders); err != nil {
+	metaBase := req.Source.fabricMeta()
+	if err := getJSON(ctx, metaBase+"/v2/versions/loader/"+req.MCVersion, &loaders); err != nil {
 		return Result{}, fmt.Errorf("Fabric loaders: %w", err)
 	}
 	if len(loaders) == 0 {
@@ -35,14 +36,14 @@ func installFabric(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 	var installers []fabricInstaller
-	if err := getJSON(ctx, "https://meta.fabricmc.net/v2/versions/installer", &installers); err != nil {
+	if err := getJSON(ctx, metaBase+"/v2/versions/installer", &installers); err != nil {
 		return Result{}, fmt.Errorf("Fabric installer: %w", err)
 	}
 	if len(installers) == 0 {
 		return Result{}, fmt.Errorf("Fabric has no installer")
 	}
 	installer := installers[0].Version
-	url := fmt.Sprintf("https://meta.fabricmc.net/v2/versions/loader/%s/%s/%s/server/jar", req.MCVersion, loader, installer)
+	url := fmt.Sprintf("%s/v2/versions/loader/%s/%s/%s/server/jar", metaBase, req.MCVersion, loader, installer)
 	report(req, Progress{Phase: "downloading"})
 	if err := download(ctx, url, filepathJoin(req.Dir, "server.jar"), "", "", req); err != nil {
 		return Result{}, err

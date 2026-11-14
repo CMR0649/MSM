@@ -7,6 +7,8 @@ import type {
   Meta,
   MetricPoint,
   Server,
+  ServerSettings,
+  WorldInfo,
 } from './types'
 
 export class ApiError extends Error {
@@ -104,6 +106,14 @@ export const api = {
       'GET',
       `/servers/${encodeURIComponent(id)}/console?limit=${limit}`,
     ),
+  world: (id: string) =>
+    request<WorldInfo>('GET', `/servers/${encodeURIComponent(id)}/world`),
+  updateWorldRules: (id: string, rules: Record<string, boolean>) =>
+    request<WorldInfo>('POST', `/servers/${encodeURIComponent(id)}/world/rules`, { rules }),
+  serverSettings: (id: string) =>
+    request<ServerSettings>('GET', `/servers/${encodeURIComponent(id)}/settings`),
+  updateServerSettings: (id: string, payload: { properties: Record<string, string>; memoryMB: number }) =>
+    request<Server>('POST', `/servers/${encodeURIComponent(id)}/settings`, payload),
   power: (id: string, action: 'start' | 'stop' | 'restart') =>
     request<Server>('POST', `/servers/${encodeURIComponent(id)}/power`, { action }),
   command: (id: string, command: string) =>
@@ -118,6 +128,16 @@ export const api = {
     javaPath?: string
     acceptEula: boolean
   }) => request<Server>('POST', '/servers', payload),
+
+  minecraftVersions: (type: 'release' | 'snapshot') =>
+    request<{ versions: string[] }>('GET', `/minecraft/versions?type=${type}`),
+  coreVersions: (core: string, mc: string) =>
+    request<{ versions: string[] }>(
+      'GET',
+      `/cores/versions?core=${encodeURIComponent(core)}&mc=${encodeURIComponent(mc)}`,
+    ),
+  updateDownloadSource: (source: 'official' | 'bmcl') =>
+    request<{ source: string }>('POST', '/settings/download', { source }),
 
   javaRuntimes: () => request<JavaList>('GET', '/java/runtimes'),
   scanJava: () => request<JavaList>('POST', '/java/scan', {}),

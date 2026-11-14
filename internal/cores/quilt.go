@@ -20,7 +20,8 @@ type quiltInstaller struct {
 
 func installQuilt(ctx context.Context, req Request) (Result, error) {
 	var loaders []quiltLoader
-	if err := getJSON(ctx, "https://meta.quiltmc.org/v3/versions/loader/"+req.MCVersion, &loaders); err != nil {
+	metaBase := req.Source.quiltMeta()
+	if err := getJSON(ctx, metaBase+"/v3/versions/loader/"+req.MCVersion, &loaders); err != nil {
 		return Result{}, fmt.Errorf("Quilt loaders: %w", err)
 	}
 	if len(loaders) == 0 {
@@ -36,7 +37,7 @@ func installQuilt(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 	var installers []quiltInstaller
-	if err := getJSON(ctx, "https://meta.quiltmc.org/v3/versions/installer", &installers); err != nil || len(installers) == 0 {
+	if err := getJSON(ctx, metaBase+"/v3/versions/installer", &installers); err != nil || len(installers) == 0 {
 		return Result{}, fmt.Errorf("Quilt installer: %w", err)
 	}
 	installer := installers[0]

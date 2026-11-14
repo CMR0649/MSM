@@ -39,3 +39,18 @@ func TestValidatePort(t *testing.T) {
 		t.Fatal("expected zero port error")
 	}
 }
+
+func TestDownloadSourceValidation(t *testing.T) {
+	cfg := Default()
+	if cfg.DownloadSource != "official" {
+		t.Fatalf("default source = %q", cfg.DownloadSource)
+	}
+	cfg.DownloadSource = "bmcl"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DownloadSource = "invalid"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected invalid source error")
+	}
+}

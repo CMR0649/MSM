@@ -27,33 +27,7 @@
     { id: 'Quilt', label: 'Quilt' },
     { id: 'Spigot', label: 'Spigot' },
   ]
-  const versions = [
-    '26.1',
-    '1.21.11',
-    '1.21.4',
-    '1.21.1',
-    '1.20.6',
-    '1.20.5',
-    '1.20.4',
-    '1.20.1',
-    '1.19.4',
-    '1.18.2',
-    '1.17.1',
-    '1.16.5',
-    '1.12.2',
-  ]
 
-  const defaultVersions: Record<string, string> = {
-    Vanilla: '1.21.4',
-    Snapshot: '1.21.4',
-    Paper: '1.21.4',
-    Purpur: '1.21.4',
-    Fabric: '1.21.4',
-    Forge: '1.20.1',
-    NeoForge: '1.21.1',
-    Quilt: '1.21.4',
-    Spigot: '1.21.4',
-  }
   const memoryOptions = [
     { value: '2048', label: '2 GB' },
     { value: '4096', label: '4 GB' },
@@ -65,7 +39,13 @@
 
   let step = $state(1)
   let core = $state('Paper')
-  let version = $state('1.21.4')
+  let version = $state('')
+  let coreVersion = $state('')
+  let mcVersions = $state<string[]>([])
+  let loaderVersions = $state<string[]>([])
+  let versionsLoading = $state(false)
+  let loadersLoading = $state(false)
+  let versionsError = $state('')
   let name = $state('')
   let port = $state('25569')
   let memory = $state('4096')
@@ -78,15 +58,19 @@
   let javaDownloadOpen = $state(false)
   let javaDownloadMajor = $state(0)
   let javaToken = 0
+  let mcToken = 0
+  let loaderToken = 0
 
   const coreLabel = $derived(cores.find((item) => item.id === core)?.label ?? core)
+  const needsLoader = $derived(!['Vanilla', 'Snapshot', 'Spigot'].includes(core))
   const javaRuntime = $derived(javaRec?.runtime ?? null)
 
   $effect(() => {
     if (!open) return
     step = 1
     core = 'Paper'
-    version = '1.21.4'
+    version = ''
+    coreVersion = ''
     name = ''
     port = '25569'
     memory = '4096'
@@ -96,8 +80,60 @@
     javaError = ''
   })
 
+  // Minecraft versions always come from the manifest of the selected source.
   $effect(() => {
     if (!open) return
+    const kind = core === 'Snapshot' ? 'snapshot' : 'release'
+    const token = ++mcToken
+    versionsLoading = true
+    versionsError = ''
+    version = ''
+    coreVersion = ''
+    loaderVersions = []
+    api.minecraftVersions(kind)
+      .then((res) => {
+        if (token === mcToken) mcVersions = res.versions
+      })
+      .catch((err) => {
+        if (token === mcToken) versionsError = errorMessage(err)
+      })
+      .finally(() => {
+        if (token === mcToken) versionsLoading = false
+      })
+  })
+
+  // Loader/build versions are fetched only after a Minecraft version is picked.
+  $effect(() => {
+    if (!open) return
+    const mc = version
+    const selected = core
+    const token = ++loaderToken
+    coreVersion = ''
+    loaderVersions = []
+    if (!mc || !needsLoader) {
+      loadersLoading = false
+      return
+    }
+    loadersLoading = true
+    versionsError = ''
+    api.coreVersions(selected, mc)
+      .then((res) => {
+        if (token === loaderToken) loaderVersions = res.versions
+      })
+      .catch((err) => {
+        if (token === loaderToken) versionsError = errorMessage(err)
+      })
+      .finally(() => {
+        if (token === loaderToken) loadersLoading = false
+      })
+  })
+
+  $effect(() => {
+    if (!open || !version) {
+      javaRec = null
+      javaLoading = false
+      return
+    }
     const mc = version
     const token = ++javaToken
     javaRec = null
@@ -145,21 +181,32 @@
 
   function chooseCore(id: string) {
     core = id
-    version = defaultVersions[id] ?? '1.21.4'
     error = ''
   }
 
   function next() {
     error = ''
-    if (step === 3) {
-      if (!javaRuntime) {
-        error = '请先下载或启用所需 Java'
-        return
-      }
-      void submit()
+    if (step === 1) {
+      step = 2
       return
     }
-    step += 1
+    if (step === 2) {
+      if (!version) {
+        error = '请选择 Minecraft 版本'
+        return
+      }
+      if (needsLoader && !coreVersion) {
+        error = '请选择核心版本'
+        return
+      }
+      step = 3
+      return
+    }
+    if (!javaRuntime) {
+      error = '请先下载或启用所需 Java'
+      return
+    }
+    void submit()
   }
 
   function back() {
@@ -170,6 +217,14 @@
   async function submit() {
     if (!name.trim()) {
       error = '请填写服务器名称'
+      return
+    }
+    if (!version) {
+      error = '请选择 Minecraft 版本'
+      return
+    }
+    if (needsLoader && !coreVersion) {
+      error = '请选择核心版本'
       return
     }
     if (!acceptEula) {
@@ -186,7 +241,7 @@
       const server = await api.createServer({
         name: name.trim(),
         core,
-        coreVersion: '',
+        coreVersion,
         version,
         port: portNumber,
         memoryMB: Number(memory),
@@ -228,9 +283,32 @@
     </div>
   {:else if step === 2}
     <div class="form-grid">
-      <Select label="Minecraft 版本" bind:value={version} options={versions.map((v) => ({ value: v, label: v }))} />
+      <Select
+        label="Minecraft 版本"
+        bind:value={version}
+        disabled={versionsLoading}
+        options={[
+          { value: '', label: versionsLoading ? '加载中…' : '请选择' },
+          ...mcVersions.map((v) => ({ value: v, label: v })),
+        ]}
+      />
+      {#if needsLoader}
+        <Select
+          label={core === 'Forge' || core === 'NeoForge' ? '加载器版本' : '核心版本'}
+          bind:value={coreVersion}
+          disabled={!version || loadersLoading}
+          options={[
+            { value: '', label: loadersLoading ? '加载中…' : '请选择' },
+            ...loaderVersions.map((v) => ({
+              value: v,
+              label: core === 'Paper' || core === 'Purpur' ? `Build ${v}` : v,
+            })),
+          ]}
+        />
+      {/if}
       <Select label="内存上限" bind:value={memory} options={memoryOptions} />
       <TextField label="端口" bind:value={port} inputmode="numeric" />
+      {#if versionsError}<div class="error"><Icon name="error" size={15} />{versionsError}</div>{/if}
     </div>
   {:else}
     <div class="form-grid">
@@ -239,6 +317,9 @@
       <div class="summary">
         <div><span class="muted">核心</span><span>{coreLabel}</span></div>
         <div><span class="muted">Minecraft</span><span>{version}</span></div>
+        {#if needsLoader}
+          <div><span class="muted">{core === 'Paper' || core === 'Purpur' ? '构建号' : '加载器'}</span><span>{coreVersion}</span></div>
+        {/if}
         <div>
           <span class="muted">Java</span>
           <span>{javaRuntime ? `${javaRuntime.kind} ${javaRuntime.version}` : `Java ${javaRec?.requiredMajor ?? ''} 未就绪`}</span>
@@ -253,7 +334,9 @@
   {#if step >= 2}
     <div class="java-row">
       <span class="java-label">Java</span>
-      {#if javaLoading}
+      {#if !version}
+        <span class="muted">选择 Minecraft 版本后匹配</span>
+      {:else if javaLoading}
         <span class="muted">正在匹配…</span>
       {:else if javaError}
         <span class="java-error">{javaError}</span>

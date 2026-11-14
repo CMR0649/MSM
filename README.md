@@ -13,11 +13,15 @@
 - 本地 UI（Wails v3 原生窗口，系统原生标题栏）与 Web UI 完全共用页面与接口。
 - `msm --web`：只启动 Web UI，不创建本地窗口。
 - 主页：无侧栏的服务器列表，支持搜索、启停、复制地址、新建服务器弹窗（核心下载、EULA、自动匹配 Java）。
-- 仪表盘：Cloudflare 式监控布局，读取真实进程的 CPU / 内存 / 玩家 / TPS / 运行时长，实时图表与控制台。
-- 控制台：实时日志、命令输入；日志/玩家/文件/世界/备份/模组页面仍为骨架。
+- 仪表盘：读取真实进程的 CPU / 内存 / 玩家人数，保留控制台预览。
+- 控制台：实时日志、命令输入；日志/玩家/文件/备份/模组页面仍为骨架。
+- 服务器设置：以表单修改 `server.properties` 与内存分配。
+- 世界：查看世界种子，启用/禁用常用游戏规则。
 - 设置：主题、强调色、远程访问、验证方式（仅本地）、Java 管理、关于、许可。
 - Web 访问验证：关闭 / 密码 / TOTP；本机回环访问免验证，远程访问需要验证；初始化与重新初始化只在本地回环访问中提供。
 - 服务端核心：Vanilla、Snapshot、Paper、Purpur、Fabric、Quilt、Forge、NeoForge、Spigot；使用所选 Java 运行，支持 EULA、server.properties、启停与重启。
+- Minecraft 与核心/加载器版本从官方 API 或 BMCLAPI 获取，创建时默认不选择。
+- 下载源：设置页可在官方源与 BMCLAPI 之间切换。
 - Java 管理：读取系统 Java、扫描 `./java/J8|J16|J17|J21|J25`、Zulu JDK 下载（校验 SHA-256）、启用/禁用、删除（仅托管运行时）；托管 Java 优先。
 - Java 版本按 Minecraft 版本自动匹配，快照版本通过 Mojang version manifest 解析；新建服务器时缺失 Java 可直接下载。
 - Noto Sans CJK SC 的 GB18030 子集（Regular / Medium / Bold）与 Maple Mono 本地嵌入；IconPark 图标。
@@ -26,6 +30,10 @@
 ![控制台](docs/screenshots/server-real-console.png)
 
 ![Java 管理](docs/screenshots/java-manager.png)
+
+![服务器设置](docs/screenshots/server-settings.png)
+
+![世界](docs/screenshots/server-world.png)
 
 ## 环境要求
 
@@ -70,7 +78,7 @@ go build -tags server -o bin/msm-server ./cmd/msm
 ./bin/msm auth reset   # 清除验证配置；桌面模式在设置里重新初始化，--web 模式下次启动会提示
 ```
 
-MSM 是便携程序：配置保存在可执行文件同目录的 `MSM.conf`，Java 下载到同目录的 `java/J8|J16|J17|J21|J25`，服务器数据在同目录的 `servers/`。程序目录需要可写。
+MSM 是便携程序：配置保存在可执行文件同目录的 `MSM.conf`，Java 下载到同目录的 `java/J8|J16|J17|J21|J25`，服务器数据在同目录的 `servers/`（`servers.json` 与各实例目录）。程序目录需要可写。
 
 ## 开发
 
@@ -114,7 +122,9 @@ MSM_URL=http://127.0.0.1:25580 MSM_PASSWORD=你的密码 npm run test:e2e
 | 1.20.5 – 1.21.11 | 21 |
 | ≥ 26.1 | 25 |
 
-下载源统一为 Azul Zulu JDK；快照版本读取 Mojang version manifest 的 `javaVersion.majorVersion`。
+Java 下载源统一为 Azul Zulu JDK；快照版本读取 Mojang version manifest 的 `javaVersion.majorVersion`。
+
+核心下载源可在设置中选择官方源或 [BMCLAPI](https://bmclapidoc.bangbang93.com/)。BMCLAPI 覆盖 Minecraft、Fabric、Forge、NeoForge；Paper、Purpur、Spigot 与 Quilt 仍使用官方源。
 
 ## 字体
 

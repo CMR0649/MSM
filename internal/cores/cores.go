@@ -26,6 +26,7 @@ type Request struct {
 	CoreVersion string
 	Dir         string
 	JavaPath    string
+	Source      Source
 	Progress    func(Progress)
 }
 

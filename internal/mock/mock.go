@@ -86,6 +86,7 @@ type CreateRequest struct {
 	JavaPath    string
 	JavaVersion string
 	AcceptEULA  bool
+	Source      cores.Source
 	Progress    func(cores.Progress)
 }
 
@@ -247,6 +248,7 @@ func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
 		CoreVersion: req.CoreVersion,
 		Dir:         dir,
 		JavaPath:    req.JavaPath,
+		Source:      req.Source,
 		Progress:    req.Progress,
 	})
 	if err != nil {
@@ -601,10 +603,13 @@ func (s *Store) Console(id string, limit int) ([]ConsoleLine, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
+	if len(lines) == 0 {
+		return []ConsoleLine{}, nil
+	}
 	if len(lines) > limit {
 		lines = lines[len(lines)-limit:]
 	}
-	return append([]ConsoleLine(nil), lines...), nil
+	return append([]ConsoleLine{}, lines...), nil
 }
 
 func (s *Store) NextConsole(id string) (ConsoleLine, bool) { return ConsoleLine{}, false }

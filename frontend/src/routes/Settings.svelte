@@ -38,6 +38,8 @@
     { name: 'IconPark', text: iconparkText },
   ]
 
+  let downloadSource = $state<'official' | 'bmcl'>(app.meta?.downloadSource ?? 'official')
+  let updatingSource = $state(false)
   let webEnabled = $state(app.meta?.web.enabled ?? false)
   let listen = $state(app.meta?.web.listen ?? '127.0.0.1')
   let port = $state(String(app.meta?.web.port ?? 25580))
@@ -62,6 +64,21 @@
   function isLoopbackBrowser() {
     const host = window.location.hostname
     return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]'
+  }
+
+  async function setDownloadSource(source: 'official' | 'bmcl') {
+    if (source === downloadSource || updatingSource) return
+    updatingSource = true
+    try {
+      await api.updateDownloadSource(source)
+      downloadSource = source
+      if (app.meta) app.meta.downloadSource = source
+      toast.success('下载源已更新')
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      updatingSource = false
+    }
   }
 
   function onWebToggle(value: boolean) {
@@ -212,6 +229,35 @@
       </div>
     </section>
 
+    <section class="card section">
+      <div class="section-head"><h2>下载源</h2></div>
+      <div class="row">
+        <span class="row-label">Minecraft / 核心</span>
+        <div class="segmented">
+          <button
+            class:active={downloadSource === 'official'}
+            disabled={updatingSource}
+            onclick={() => setDownloadSource('official')}
+          >
+            官方源
+          </button>
+          <button
+            class:active={downloadSource === 'bmcl'}
+            disabled={updatingSource}
+            onclick={() => setDownloadSource('bmcl')}
+          >
+            BMCLAPI
+          </button>
+        </div>
+      </div>
+      {#if downloadSource === 'bmcl'}
+        <div class="source-note">
+          Minecraft、Fabric、Forge、NeoForge 使用 BMCLAPI 镜像；Paper、Purpur、Spigot 与 Quilt 仍使用官方源。
+          <a href="https://bmclapidoc.bangbang93.com/" target="_blank" rel="noreferrer">BMCLAPI 文档</a>
+        </div>
+      {/if}
+    </section>
+
     {#if localUI}
     <section class="card section">
       <div class="section-head"><h2>远程访问</h2></div>
@@ -244,9 +290,11 @@
     <section class="card section">
       <div class="section-head"><h2>关于</h2></div>
       <div class="about-list">
-        <div class="about-row">
-          <span>版本</span><span class="mono">{app.meta?.version ?? ''}</span>
-        </div>
+        {#if app.meta?.version && app.meta.version !== 'dev'}
+          <div class="about-row">
+            <span>版本</span><span class="mono">{app.meta.version}</span>
+          </div>
+        {/if}
         <button class="about-row link" onclick={openGitHub}>GitHub</button>
         <button class="about-row link" onclick={() => showLicense('MSM')}>本软件是自由软件，不作任何担保。</button>
       </div>
@@ -389,6 +437,14 @@
     display: grid;
     grid-template-columns: 1fr 130px;
     gap: 12px;
+  }
+  .source-note {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-3);
+  }
+  .source-note a {
+    color: var(--accent);
   }
   .warning {
     display: flex;

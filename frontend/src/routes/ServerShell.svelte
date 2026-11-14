@@ -10,6 +10,8 @@
   import Logs from './Logs.svelte'
   import Players from './Players.svelte'
   import PlaceholderPage from '$lib/features/PlaceholderPage.svelte'
+  import ServerSettings from './ServerSettings.svelte'
+  import World from './World.svelte'
   import EmptyState from '$lib/components/EmptyState.svelte'
   import Button from '$lib/components/Button.svelte'
   import Skeleton from '$lib/components/Skeleton.svelte'
@@ -44,7 +46,6 @@
     { title: string; icon: 'files' | 'worlds' | 'backups' | 'mods' }
   > = {
     files: { title: '文件', icon: 'files' },
-    worlds: { title: '世界', icon: 'worlds' },
     backups: { title: '备份', icon: 'backups' },
     mods: { title: '模组 / 插件', icon: 'mods' },
   }
@@ -72,6 +73,10 @@
         <Logs {server} />
       {:else if page === 'players'}
         <Players {server} />
+      {:else if page === 'settings'}
+        <ServerSettings {server} />
+      {:else if page === 'worlds'}
+        <World {server} />
       {:else if placeholder}
         <PlaceholderPage title={placeholder.title} icon={placeholder.icon} />
       {:else}

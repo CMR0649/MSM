@@ -494,3 +494,12 @@ python3 scripts/fonts.py \
 - 控制台通过进程 stdin/stdout 双向工作；日志按行推送到 WebSocket。
 - 指标读取 Linux `/proc` 的 CPU/内存，玩家数从日志解析；TPS 暂以 20 展示。
 - 退出 MSM 时向运行中的服务器发送 stop，超时后终止。
+
+
+### 7.9 设置、世界与版本源
+
+- 服务器设置页：以表单修改常用 `server.properties` 项与内存上限。
+- 世界页：从 `level.dat` 读取种子和游戏规则；停止服务器时可切换常用规则。
+- 创建服务器：Minecraft 版本、核心/加载器版本均由 API 获取，默认不选择；Java 版本匹配后显示。
+- 下载源：官方源 / BMCLAPI。BMCLAPI 覆盖 Minecraft、Fabric、Forge、NeoForge；Paper、Purpur、Spigot、Quilt 使用官方源。
+- 控制台：修复空日志/重复时间戳导致的渲染异常，空状态显示“暂无日志”。

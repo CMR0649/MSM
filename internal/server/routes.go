@@ -8,17 +8,19 @@ import (
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/cores"
 	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/version"
 )
 
 type metaResponse struct {
-	Version string      `json:"version"`
-	Commit  string      `json:"commit"`
-	Shell   string      `json:"shell"`
-	Dev     bool        `json:"dev"`
-	Auth    auth.State  `json:"auth"`
-	Web     webSettings `json:"web"`
+	Version        string      `json:"version"`
+	Commit         string      `json:"commit"`
+	Shell          string      `json:"shell"`
+	Dev            bool        `json:"dev"`
+	Auth           auth.State  `json:"auth"`
+	Web            webSettings `json:"web"`
+	DownloadSource string      `json:"downloadSource"`
 }
 
 type webSettings struct {
@@ -39,6 +41,7 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 			Listen:  a.cfg.Web.Listen,
 			Port:    a.cfg.Web.Port,
 		},
+		DownloadSource: a.cfg.DownloadSource,
 	})
 }
 
@@ -307,7 +310,7 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 	srv, err := a.store.Create(r.Context(), mock.CreateRequest{
 		Name: req.Name, Core: req.Core, CoreVersion: req.CoreVersion, Version: req.Version,
 		Port: req.Port, MemoryMB: req.MemoryMB, JavaPath: javaPath, JavaVersion: javaVersion,
-		AcceptEULA: req.AcceptEULA,
+		AcceptEULA: req.AcceptEULA, Source: cores.SourceFromString(a.cfg.DownloadSource),
 	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())

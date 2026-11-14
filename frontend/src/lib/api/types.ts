@@ -20,6 +20,7 @@ export interface Meta {
     listen: string
     port: number
   }
+  downloadSource: 'official' | 'bmcl'
 }
 
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'error'
@@ -82,6 +83,19 @@ export interface JavaProgress {
   downloaded: number
   total: number
   error?: string
+}
+
+export interface ServerSettings {
+  properties: Record<string, string>
+  memoryMB: number
+}
+
+export interface WorldInfo {
+  name: string
+  seed: string
+  rules: Record<string, string>
+  generated: boolean
+  running: boolean
 }
 
 export interface MetricPoint {

@@ -38,9 +38,10 @@ type Java struct {
 }
 
 type Config struct {
-	Web  Web  `json:"web"`
-	Auth Auth `json:"auth"`
-	Java Java `json:"java"`
+	Web            Web    `json:"web"`
+	Auth           Auth   `json:"auth"`
+	Java           Java   `json:"java"`
+	DownloadSource string `json:"downloadSource,omitempty"`
 }
 
 func Default() *Config {
@@ -50,6 +51,7 @@ func Default() *Config {
 			Listen:  "127.0.0.1",
 			Port:    25580,
 		},
+		DownloadSource: "official",
 	}
 }
 
@@ -92,6 +94,9 @@ func Load(path string) (*Config, error) {
 	if cfg.Web.Port == 0 {
 		cfg.Web.Port = 25580
 	}
+	if cfg.DownloadSource == "" {
+		cfg.DownloadSource = "official"
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -106,6 +111,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Web.Port < 1 || c.Web.Port > 65535 {
 		return fmt.Errorf("invalid web port %d", c.Web.Port)
+	}
+	switch c.DownloadSource {
+	case "", "official", "bmcl":
+	default:
+		return fmt.Errorf("unknown download source %q", c.DownloadSource)
 	}
 	return nil
 }

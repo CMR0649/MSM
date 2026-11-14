@@ -85,6 +85,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/system/open", a.handleOpenExternal)
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
 
+	mux.HandleFunc("GET /api/v1/minecraft/versions", a.require(a.handleMinecraftVersions))
+	mux.HandleFunc("GET /api/v1/cores/versions", a.require(a.handleCoreVersions))
+	mux.HandleFunc("POST /api/v1/settings/download", a.require(a.handleDownloadSource))
 	mux.HandleFunc("GET /api/v1/java/runtimes", a.require(a.handleJavaRuntimes))
 	mux.HandleFunc("POST /api/v1/java/scan", a.require(a.handleJavaScan))
 	mux.HandleFunc("GET /api/v1/java/recommend", a.require(a.handleJavaRecommend))
@@ -99,6 +102,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/servers/{id}", a.require(a.handleServer))
 	mux.HandleFunc("GET /api/v1/servers/{id}/metrics", a.require(a.handleMetrics))
 	mux.HandleFunc("GET /api/v1/servers/{id}/console", a.require(a.handleConsole))
+	mux.HandleFunc("GET /api/v1/servers/{id}/settings", a.require(a.handleServerSettings))
+	mux.HandleFunc("GET /api/v1/servers/{id}/world", a.require(a.handleWorld))
+	mux.HandleFunc("POST /api/v1/servers/{id}/world/rules", a.require(a.handleWorldRules))
+	mux.HandleFunc("POST /api/v1/servers/{id}/settings", a.require(a.handleUpdateServerSettings))
 	mux.HandleFunc("POST /api/v1/servers/{id}/power", a.require(a.handlePower))
 	mux.HandleFunc("POST /api/v1/servers/{id}/command", a.require(a.handleCommand))
 

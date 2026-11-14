@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-const forgeMetadata = "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
-
 func installForge(ctx context.Context, req Request) (Result, error) {
-	data, err := get(ctx, forgeMetadata)
+	maven := req.Source.forgeMaven()
+	data, err := get(ctx, maven+"/net/minecraftforge/forge/maven-metadata.xml")
 	if err != nil {
 		return Result{}, fmt.Errorf("Forge metadata: %w", err)
 	}
@@ -42,7 +41,7 @@ func installForge(ctx context.Context, req Request) (Result, error) {
 	}
 	full := prefix + forgeVersion
 	installerName := "forge-" + full + "-installer.jar"
-	installerURL := "https://maven.minecraftforge.net/net/minecraftforge/forge/" + full + "/" + installerName
+	installerURL := maven + "/net/minecraftforge/forge/" + full + "/" + installerName
 	installerPath := filepath.Join(req.Dir, installerName)
 	report(req, Progress{Phase: "downloading", Message: "Forge installer"})
 	if err := download(ctx, installerURL, installerPath, "", "", req); err != nil {
