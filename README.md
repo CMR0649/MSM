@@ -16,6 +16,8 @@ go build -o bin/msm ./cmd/msm
 go build -tags server -o bin/msm-server ./cmd/msm
 ```
 
+Windows 桌面版本可添加 `-ldflags="-H windowsgui"`，进一步避免启动时创建控制台窗口。
+
 `bin/msm` 是桌面版本；`bin/msm-server` 使用 `-tags server` 构建，不链接 GTK/WebKit，可通过 `--web` 以纯 Web 模式运行。
 
 ## 许可

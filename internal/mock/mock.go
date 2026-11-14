@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/CMR0649/MSM/internal/cores"
+	"github.com/CMR0649/MSM/internal/winproc"
 )
 
 const (
@@ -453,6 +454,7 @@ func (s *Store) commandForLocked(srv *Server) (*exec.Cmd, io.WriteCloser, io.Rea
 	} else {
 		cmd = exec.Command(srv.JavaPath, "-Xms"+strconv.Itoa(srv.MemoryLimitMB/2)+"M", "-Xmx"+strconv.Itoa(srv.MemoryLimitMB)+"M", "-Dfile.encoding=UTF-8", "-jar", launcher, "nogui")
 	}
+	winproc.Hide(cmd)
 	cmd.Dir = dir
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()

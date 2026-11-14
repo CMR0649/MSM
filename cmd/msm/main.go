@@ -37,6 +37,9 @@ func main() {
 		fmt.Println("MSM " + version.String())
 		return
 	}
+	if !webMode {
+		hideConsoleWindow()
+	}
 	if devURL != "" && !webMode {
 		log.Fatal("--dev-url 需要与 --web 一起使用")
 	}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/winproc"
 )
 
 type Progress struct {
@@ -252,6 +253,7 @@ func run(ctx context.Context, dir, javaPath string, args []string, logPath strin
 	proxyArgs := proxyJavaArgs(currentProxy())
 	args = append(proxyArgs, args...)
 	cmd := exec.CommandContext(ctx, javaPath, args...)
+	winproc.Hide(cmd)
 	cmd.Dir = dir
 	javaHome := filepath.Dir(filepath.Dir(javaPath))
 	env := append(os.Environ(), "JAVA_HOME="+javaHome, "PATH="+filepath.Dir(javaPath)+string(os.PathListSeparator)+os.Getenv("PATH"))

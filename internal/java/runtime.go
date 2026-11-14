@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/winproc"
 )
 
 const (
@@ -486,6 +487,7 @@ func javaProperties(ctx context.Context, path string) map[string]string {
 	cmdCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cmdCtx, path, "-XshowSettings:properties", "-version")
+	winproc.Hide(cmd)
 	output, err := cmd.CombinedOutput()
 	if err != nil && len(output) == 0 {
 		return nil
