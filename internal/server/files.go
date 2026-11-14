@@ -2,6 +2,7 @@ package server
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -118,10 +119,20 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", "attachment; filename=\""+name+"-server.zip\"")
 	zw := zip.NewWriter(w)
 	defer zw.Close()
+	if srv, ok := a.store.Get(r.PathValue("id")); ok {
+		manifest, _ := json.MarshalIndent(map[string]any{
+			"name": srv.Name, "core": srv.Core, "coreVersion": srv.CoreVersion,
+			"version": srv.Version, "port": srv.Port, "memoryMB": srv.MemoryLimitMB,
+			"motd": srv.Motd, "launcher": srv.Launcher, "javaVersion": srv.JavaVersion,
+		}, "", "  ")
+		if header, err := zw.Create("msm-server.json"); err == nil {
+			_, _ = header.Write(manifest)
+		}
+	}
 	skip := map[string]bool{
 		"world": true, "world_nether": true, "world_the_end": true,
-		"logs": true, "crash-reports": true, "libraries": true,
-		"versions": true, "cache": true, ".tmp": true,
+		"logs": true, "crash-reports": true, "cache": true, ".tmp": true,
+		"backup": true, "msm-server.json": true,
 	}
 	err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -136,7 +147,7 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if skip[rel] || skip[d.Name()] {
+			if skip[rel] || skip[d.Name()] || strings.HasSuffix(d.Name(), "-backup") {
 				return filepath.SkipDir
 			}
 			return nil

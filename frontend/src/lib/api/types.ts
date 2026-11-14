@@ -96,6 +96,13 @@ export interface ServerSettings {
   memoryMB: number
 }
 
+export interface BackupInfo {
+  name: string
+  size: number
+  modTime: number
+  world: string
+}
+
 export interface ModEntry {
   name: string
   file: string

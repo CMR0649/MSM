@@ -11,12 +11,15 @@
   import Button from '$lib/components/Button.svelte'
   import Icon from '$lib/components/Icon.svelte'
   import Skeleton from '$lib/components/Skeleton.svelte'
+  import Spinner from '$lib/components/Spinner.svelte'
   import CreateServerDialog from '$lib/features/CreateServerDialog.svelte'
 
   let query = $state('')
   let createOpen = $state(false)
   let loading = $state(true)
   let loadError = $state('')
+  let importInput: HTMLInputElement | null = $state(null)
+  let importing = $state(false)
 
   const filtered = $derived(
     app.servers.filter((server) => {
@@ -61,6 +64,22 @@
     }
     toast.success(`已创建「${server.name}」`)
   }
+
+  async function importServer(file: File) {
+    importing = true
+    loadError = ''
+    try {
+      const server = await api.importServer(file)
+      if (!app.servers.some((item) => item.id === server.id)) {
+        app.servers = [...app.servers, server]
+      }
+      toast.success(`已导入「${server.name}」`)
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      importing = false
+    }
+  }
 </script>
 
 <div class="page">
@@ -71,7 +90,24 @@
       <div>
         <h1>服务器</h1>
       </div>
-      <span class="count">{app.servers.length} 个服务器</span>
+      <div class="heading-actions">
+        <input
+          bind:this={importInput}
+          class="file-input"
+          type="file"
+          accept=".zip"
+          onchange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) void importServer(file)
+          }}
+        />
+        <Button variant="secondary" size="sm" onclick={() => importInput?.click()} disabled={importing}>
+          {#if importing}<Spinner size={13} />{:else}<Icon name="upload" size={14} />{/if}
+          导入服务器
+        </Button>
+        <span class="count">{app.servers.length} 个服务器</span>
+      </div>
     </div>
 
     {#if loadError}
@@ -96,10 +132,16 @@
     {:else if app.servers.length === 0}
       <div class="list card">
         <EmptyState icon="server" title="还没有服务器">
-          <Button variant="primary" onclick={openCreate}>
-            <Icon name="plus" size={16} />
-            新建服务器
-          </Button>
+          <div class="empty-actions">
+            <Button variant="primary" onclick={openCreate}>
+              <Icon name="plus" size={16} />
+              新建服务器
+            </Button>
+            <Button variant="secondary" onclick={() => importInput?.click()}>
+              <Icon name="upload" size={16} />
+              导入服务器
+            </Button>
+          </div>
         </EmptyState>
       </div>
     {:else if filtered.length === 0}
@@ -153,6 +195,19 @@
     font-size: 24px;
     font-weight: 500;
     letter-spacing: -0.01em;
+  }
+  .heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .file-input {
+    display: none;
+  }
+  .empty-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .count {
     font-size: 12px;

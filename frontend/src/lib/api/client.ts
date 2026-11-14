@@ -1,6 +1,7 @@
 import type {
   ApiErrorBody,
   AuthState,
+  BackupInfo,
   ConsoleLine,
   FileEntry,
   JavaList,
@@ -168,6 +169,17 @@ export const api = {
       'DELETE',
       `/servers/${encodeURIComponent(id)}/mods?file=${encodeURIComponent(file)}`,
     ),
+  importServer: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return upload<Server>('/servers/import', form)
+  },
+  backups: (id: string) =>
+    request<{ backups: BackupInfo[] }>('GET', `/servers/${encodeURIComponent(id)}/backups`),
+  createBackup: (id: string) =>
+    request<BackupInfo>('POST', `/servers/${encodeURIComponent(id)}/backups`, {}),
+  restoreBackup: (id: string, name: string) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/backups/restore`, { name }),
   deleteServer: (id: string) =>
     request<{ deleted: boolean }>('DELETE', `/servers/${encodeURIComponent(id)}`),
   openFolder: (id: string, path = '') =>

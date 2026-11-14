@@ -17,6 +17,8 @@
 - 控制台：实时日志、命令输入；日志/玩家/文件/备份/模组页面仍为骨架。
 - 服务器设置：以表单修改 `server.properties` 与内存分配。
 - 世界：查看世界种子，启用/禁用常用游戏规则。
+- 备份：将世界存档压缩到 `backup/`，可从备份恢复。
+- 导入：主页可导入由导出功能生成的服务器 ZIP。
 - 设置：主题、强调色、远程访问、验证方式（仅本地）、Java 管理、关于、许可。
 - Web 访问验证：关闭 / 密码 / TOTP；本机回环访问免验证，远程访问需要验证；初始化与重新初始化只在本地回环访问中提供。
 - 服务端核心：Vanilla、Snapshot、Paper、Purpur、Fabric、Quilt、Forge、NeoForge、Spigot；使用所选 Java 运行，支持 EULA、server.properties、启停与重启。
