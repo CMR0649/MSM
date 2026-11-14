@@ -46,7 +46,7 @@ func (a *App) handleAuthState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "远程访问只能在本地窗口修改")
 		return
 	}
@@ -96,7 +96,7 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleReinitialize(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口重新初始化")
 		return
 	}
@@ -168,14 +168,14 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "setup_failed", err.Error())
 		return
 	}
-	local := a.shell == "desktop" && auth.IsLoopback(r)
+	local := auth.IsLoopback(r)
 	sid := a.auth.CreateSession(local)
 	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
 	writeJSON(w, http.StatusOK, a.auth.State(r))
 }
 
 func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "初始化只能在本地窗口完成")
 		return false
 	}
@@ -187,7 +187,7 @@ func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
 		return
 	}
@@ -211,7 +211,7 @@ func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleTOTPBegin(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
 		return
 	}

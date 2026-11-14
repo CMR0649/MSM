@@ -84,12 +84,13 @@ func (m *Manager) State(r *http.Request) State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	mode := m.cfg.Auth.Mode
+	local := IsLoopback(r)
 	st := State{
 		Mode:         mode,
-		Required:     mode != config.ModeNone,
+		Required:     mode != config.ModeNone && !local,
 		NeedsSetup:   mode == config.ModeUnset,
-		SetupAllowed: mode == config.ModeUnset && IsLoopback(r),
-		Local:        m.isLocalLocked(r),
+		SetupAllowed: mode == config.ModeUnset && local,
+		Local:        local,
 	}
 	st.Authenticated = m.authLocked(r)
 	return st
@@ -145,8 +146,9 @@ func (m *Manager) sessionLocked(r *http.Request) (*session, bool) {
 }
 
 func (m *Manager) isLocalLocked(r *http.Request) bool {
-	s, ok := m.sessionLocked(r)
-	return ok && s.local && IsLoopback(r)
+	// Any request from the loopback interface is the local UI. This includes
+	// browsers opened on the same machine and avoids a login prompt there.
+	return IsLoopback(r)
 }
 
 func (m *Manager) IsLocal(r *http.Request) bool {

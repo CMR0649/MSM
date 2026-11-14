@@ -89,7 +89,7 @@ func TestSetupAndServers(t *testing.T) {
 	}
 }
 
-func TestServersRequireAuth(t *testing.T) {
+func TestLoopbackIsLocalWithoutAuth(t *testing.T) {
 	cfg := config.Default()
 	path := filepath.Join(t.TempDir(), "config.json")
 	app := New(cfg, path, "web", "")
@@ -104,8 +104,24 @@ func TestServersRequireAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", res.StatusCode)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("loopback should be local, got %d", res.StatusCode)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/servers", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	if err := app.Auth().Require(req); err == nil {
+		t.Fatal("remote request should require authentication")
+	}
+	state := app.Auth().State(req)
+	if state.Local || state.Authenticated || !state.Required {
+		t.Fatalf("remote state = %+v", state)
+	}
+	localReq := httptest.NewRequest(http.MethodGet, "/api/v1/servers", nil)
+	localReq.RemoteAddr = "127.0.0.1:1234"
+	localState := app.Auth().State(localReq)
+	if !localState.Local || !localState.Authenticated || localState.Required {
+		t.Fatalf("local state = %+v", localState)
 	}
 }
 

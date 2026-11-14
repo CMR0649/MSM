@@ -8,7 +8,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 
 	"github.com/CMR0649/MSM/internal/config"
@@ -76,15 +75,12 @@ func main() {
 	app.StartBackground(ctx)
 
 	if webMode {
-		addr := net.JoinHostPort(cfg.Web.Listen, strconv.Itoa(cfg.Web.Port))
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			log.Fatalf("Web UI 监听失败（%s）: %v", addr, err)
+		if err := app.StartWeb(); err != nil {
+			log.Fatalf("Web UI 监听失败（%s）: %v", app.WebAddress(), err)
 		}
 		printWebURL(cfg)
-		if err := app.Serve(ctx, ln); err != nil {
-			log.Fatal(err)
-		}
+		<-ctx.Done()
+		app.StopWeb()
 		return
 	}
 

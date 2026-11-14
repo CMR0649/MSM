@@ -54,7 +54,7 @@
   const auth = $derived(app.meta?.auth)
   const shell = $derived(app.meta?.shell ?? 'web')
   const currentMode = $derived(auth?.mode ?? '')
-  const localUI = $derived(shell === 'desktop' && auth?.local === true)
+  const localUI = $derived(auth?.local === true)
   const nonLoopback = $derived(
     listen !== '127.0.0.1' && listen !== 'localhost' && listen !== '::1',
   )
