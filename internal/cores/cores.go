@@ -70,6 +70,23 @@ func report(req Request, p Progress) {
 }
 
 func get(ctx context.Context, url string) ([]byte, error) {
+	var last error
+	for attempt := 0; attempt < 3; attempt++ {
+		b, err := getOnce(ctx, url)
+		if err == nil {
+			return b, nil
+		}
+		last = err
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * time.Second):
+		}
+	}
+	return nil, last
+}
+
+func getOnce(ctx context.Context, url string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -95,6 +112,23 @@ func getJSON(ctx context.Context, url string, out any) error {
 }
 
 func download(ctx context.Context, url, dest, sha256sum, sha1sum string, req Request) error {
+	var last error
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := downloadOnce(ctx, url, dest, sha256sum, sha1sum, req); err == nil {
+			return nil
+		} else {
+			last = err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * time.Second):
+		}
+	}
+	return last
+}
+
+func downloadOnce(ctx context.Context, url, dest, sha256sum, sha1sum string, req Request) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -173,9 +207,38 @@ func run(ctx context.Context, dir, javaPath string, args []string, logPath strin
 	cmd.Stdout = out
 	cmd.Stderr = out
 	if err := cmd.Run(); err != nil {
+		if logPath != "" {
+			if detail := tailFile(logPath, 4096); detail != "" {
+				return fmt.Errorf("%s: %w: %s", filepath.Base(javaPath), err, detail)
+			}
+		}
 		return fmt.Errorf("%s: %w", filepath.Base(javaPath), err)
 	}
 	return nil
+}
+
+func tailFile(path string, limit int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	offset := info.Size() - limit
+	if offset < 0 {
+		offset = 0
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return ""
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func findFile(dir, pattern string) (string, error) {

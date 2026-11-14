@@ -49,6 +49,11 @@ func installForge(ctx context.Context, req Request) (Result, error) {
 	}
 	report(req, Progress{Phase: "installing", Message: "Forge installer"})
 	err = run(ctx, req.Dir, req.JavaPath, []string{"-jar", installerName, "--installServer"}, filepath.Join(req.Dir, "install.log"))
+	if err != nil {
+		// Installers cache downloaded libraries; a second pass often succeeds
+		// after a transient mirror/network failure.
+		err = run(ctx, req.Dir, req.JavaPath, []string{"-jar", installerName, "--installServer"}, filepath.Join(req.Dir, "install.log"))
+	}
 	_ = os.Remove(installerPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("Forge installer: %w", err)
