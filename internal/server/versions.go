@@ -5,6 +5,7 @@ import (
 
 	"github.com/CMR0649/MSM/internal/config"
 	"github.com/CMR0649/MSM/internal/cores"
+	"github.com/CMR0649/MSM/internal/java"
 )
 
 func (a *App) handleMinecraftVersions(w http.ResponseWriter, r *http.Request) {
@@ -47,12 +48,20 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_proxy", err.Error())
 		return
 	}
+	if err := cores.SetProxy(req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+		return
+	}
+	if err := java.SetProxy(req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+		return
+	}
 	a.cfg.Proxy = req
 	if err := a.cfg.Save(a.cfgPath); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"proxy": req, "restartRequired": true})
+	writeJSON(w, http.StatusOK, map[string]any{"proxy": req, "restartRequired": false})
 }
 
 func (a *App) handleDownloadSource(w http.ResponseWriter, r *http.Request) {

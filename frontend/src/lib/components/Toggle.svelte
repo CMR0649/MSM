@@ -73,10 +73,6 @@
   input:checked + .track .thumb {
     transform: translateX(16px);
   }
-  input:focus-visible + .track {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
   .copy {
     display: flex;
     flex-direction: column;

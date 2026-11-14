@@ -107,7 +107,7 @@
         port,
       })
       if (app.meta) app.meta.proxy = res.proxy
-      toast.success('代理设置已保存，重启后生效')
+      toast.success('代理设置已保存，立即生效')
     } catch (error) {
       proxyError = errorMessage(error)
     } finally {
@@ -293,10 +293,7 @@
     </section>
 
     <section class="card section">
-      <div class="section-head">
-        <h2>代理</h2>
-        <span class="head-note">以下设置重启后生效</span>
-      </div>
+      <div class="section-head"><h2>代理</h2></div>
       <Toggle
         label="为下载任务启用代理"
         bind:checked={proxyEnabled}
@@ -437,10 +434,6 @@
     margin: 0;
     font-size: 15px;
     font-weight: 500;
-  }
-  .head-note {
-    color: var(--text-3);
-    font-size: 11.5px;
   }
   .row {
     display: flex;

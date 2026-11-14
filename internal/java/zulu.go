@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/CMR0649/MSM/internal/config"
@@ -16,14 +17,28 @@ import (
 
 const zuluAPIBase = "https://api.azul.com/metadata/v1/zulu/packages"
 
-var proxyTransport http.RoundTripper = http.DefaultTransport
+var proxyTransport atomic.Value
+
+type dynamicTransport struct{}
+
+func (dynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	transport, _ := proxyTransport.Load().(http.RoundTripper)
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	return transport.RoundTrip(req)
+}
+
+func init() {
+	proxyTransport.Store(http.DefaultTransport)
+}
 
 func SetProxy(proxy config.Proxy) error {
 	transport, err := proxy.Transport()
 	if err != nil {
 		return err
 	}
-	proxyTransport = transport
+	proxyTransport.Store(transport)
 	return nil
 }
 
@@ -59,7 +74,7 @@ type zuluClient struct {
 
 func newZuluClient() *zuluClient {
 	return &zuluClient{
-		httpClient: &http.Client{Transport: proxyTransport, Timeout: 2 * time.Minute},
+		httpClient: &http.Client{Transport: dynamicTransport{}, Timeout: 2 * time.Minute},
 		baseURL:    zuluAPIBase,
 		osName:     zuluOS(runtime.GOOS),
 		archName:   zuluArch(runtime.GOARCH),

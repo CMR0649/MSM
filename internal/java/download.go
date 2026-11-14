@@ -209,7 +209,7 @@ func (m *Manager) downloadFile(ctx context.Context, jobID string, major int, pkg
 		return err
 	}
 	req.Header.Set("User-Agent", "MSM")
-	client := &http.Client{Transport: proxyTransport}
+	client := &http.Client{Transport: dynamicTransport{}}
 	res, err := client.Do(req)
 	if err != nil {
 		return err

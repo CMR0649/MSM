@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/CMR0649/MSM/internal/config"
@@ -40,17 +41,41 @@ type Result struct {
 	Launcher    string
 }
 
-var httpClient = &http.Client{Timeout: 0}
+var httpClient = &http.Client{Timeout: 0, Transport: dynamicTransport{}}
 var activeProxy config.Proxy
+var proxyMu sync.RWMutex
+var proxyTransport atomic.Value
+
+type dynamicTransport struct{}
+
+func (dynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	transport, _ := proxyTransport.Load().(http.RoundTripper)
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	return transport.RoundTrip(req)
+}
+
+func init() {
+	proxyTransport.Store(http.DefaultTransport)
+}
 
 func SetProxy(proxy config.Proxy) error {
 	transport, err := proxy.Transport()
 	if err != nil {
 		return err
 	}
+	proxyMu.Lock()
 	activeProxy = proxy
-	httpClient.Transport = transport
+	proxyMu.Unlock()
+	proxyTransport.Store(transport)
 	return nil
+}
+
+func currentProxy() config.Proxy {
+	proxyMu.RLock()
+	defer proxyMu.RUnlock()
+	return activeProxy
 }
 
 func Install(ctx context.Context, req Request) (Result, error) {
@@ -224,7 +249,7 @@ func downloadOnce(ctx context.Context, url, dest, sha256sum, sha1sum string, req
 }
 
 func run(ctx context.Context, dir, javaPath string, args []string, logPath string, logFn func(string)) error {
-	proxyArgs := proxyJavaArgs(activeProxy)
+	proxyArgs := proxyJavaArgs(currentProxy())
 	args = append(proxyArgs, args...)
 	cmd := exec.CommandContext(ctx, javaPath, args...)
 	cmd.Dir = dir

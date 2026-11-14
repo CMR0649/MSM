@@ -35,7 +35,7 @@ type versionResolver struct {
 
 func newVersionResolver() *versionResolver {
 	return &versionResolver{
-		client:      &http.Client{Transport: proxyTransport, Timeout: 20 * time.Second},
+		client:      &http.Client{Transport: dynamicTransport{}, Timeout: 20 * time.Second},
 		manifestURL: defaultManifestURL,
 	}
 }
