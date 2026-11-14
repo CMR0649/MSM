@@ -306,8 +306,8 @@ func (m *Manager) Setup(mode, password, code string) error {
 	case config.ModeNone:
 		m.cfg.Auth.Mode = config.ModeNone
 	case config.ModePassword:
-		if len(password) < 8 {
-			return fmt.Errorf("password must be at least 8 characters")
+		if password == "" {
+			return fmt.Errorf("password cannot be empty")
 		}
 		h, err := hashPassword(password)
 		if err != nil {
@@ -343,8 +343,8 @@ func (m *Manager) Configure(mode, currentPassword, currentCode, newPassword, tot
 		m.cfg.Auth.PasswordHash = ""
 		m.cfg.Auth.TOTPSecret = ""
 	case config.ModePassword:
-		if len(newPassword) < 8 {
-			return fmt.Errorf("password must be at least 8 characters")
+		if newPassword == "" {
+			return fmt.Errorf("password cannot be empty")
 		}
 		h, err := hashPassword(newPassword)
 		if err != nil {

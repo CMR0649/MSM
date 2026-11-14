@@ -94,3 +94,18 @@ func TestConfigureKeepsLocalSession(t *testing.T) {
 		t.Fatal("remote session survived Configure")
 	}
 }
+
+func TestShortPasswordAllowed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	m := NewManager(config.Default(), path)
+	if err := m.Setup(config.ModePassword, "", ""); err == nil {
+		t.Fatal("empty password should be rejected")
+	}
+	m = NewManager(config.Default(), path)
+	if err := m.Setup(config.ModePassword, "123", ""); err != nil {
+		t.Fatalf("short password rejected: %v", err)
+	}
+	if !m.VerifyLogin("123", "") {
+		t.Fatal("short password did not authenticate")
+	}
+}

@@ -70,8 +70,8 @@
   async function doSubmit() {
     error = ''
     if (mode === 'password') {
-      if (password.length < 8) {
-        error = '密码至少需要 8 个字符'
+      if (password === '') {
+        error = '密码不能为空'
         return
       }
       if (password !== confirm) {

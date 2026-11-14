@@ -135,7 +135,7 @@
       <Icon name="plus" size={14} /> 新建文件
     </Button>
     <Button variant="secondary" size="sm" onclick={() => { createDir = true; createName = ''; createOpen = true }}>
-      <Icon name="folder" size={14} /> 新建文件夹
+      <Icon name="folderOpen" size={14} /> 新建文件夹
     </Button>
     <Button variant="secondary" size="sm" onclick={() => input?.click()} disabled={uploading}>
       <Icon name="upload" size={14} /> 上传
