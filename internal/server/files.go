@@ -264,3 +264,22 @@ func (a *App) handleDeleteMod(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+func (a *App) handleImportMods(w http.ResponseWriter, r *http.Request) {
+	if !auth.IsLoopback(r) {
+		writeErr(w, http.StatusNotFound, "not_available", "仅本地可用")
+		return
+	}
+	var req struct {
+		Files []string `json:"files"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	count, err := a.store.ImportMods(r.PathValue("id"), req.Files)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "import_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"imported": count})
+}

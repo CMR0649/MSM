@@ -4,6 +4,7 @@
   import { api } from '$lib/api/client'
   import { errorMessage } from '$lib/format'
   import { toast } from '$lib/stores/toast.svelte'
+  import { app } from '$lib/stores/app.svelte'
   import PageHeader from '$lib/components/PageHeader.svelte'
   import Button from '$lib/components/Button.svelte'
   import Icon from '$lib/components/Icon.svelte'
@@ -23,7 +24,37 @@
   let deleteOpen = $state(false)
   let deleting = $state(false)
 
-  onMount(() => void load())
+  onMount(() => {
+    void load()
+    const nativeOff = app.onEvent((event) => {
+      if (event.type !== 'files-dropped') return
+      const data = event.data as { files?: string[]; target?: string }
+      if (!data || data.target !== 'mods-drop-target' || !data.files?.length) return
+      void importPaths(data.files)
+    })
+    const over = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      dragActive = true
+    }
+    const leave = (event: DragEvent) => {
+      if (!event.relatedTarget) dragActive = false
+    }
+    const drop = (event: DragEvent) => {
+      event.preventDefault()
+      dragActive = false
+      if (event.dataTransfer?.files?.length) void upload([...event.dataTransfer.files])
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    return () => {
+      nativeOff()
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+    }
+  })
 
   async function load() {
     loading = true
@@ -61,11 +92,17 @@
     }
   }
 
-  async function onDrop(event: DragEvent) {
-    event.preventDefault()
-    dragActive = false
-    if (event.dataTransfer?.files?.length) {
-      await upload([...event.dataTransfer.files])
+  async function importPaths(files: string[]) {
+    uploading = true
+    error = ''
+    try {
+      const res = await api.importMods(server.id, files)
+      await load()
+      toast.success(`已添加 ${res.imported} 个模组`)
+    } catch (err) {
+      error = errorMessage(err)
+    } finally {
+      uploading = false
     }
   }
 
@@ -97,15 +134,11 @@
 
 <div
   class="mods-page"
+  id="mods-drop-target"
+  data-file-drop-target="mods"
   role="region"
   aria-label="模组列表"
   class:drag-active={dragActive}
-  ondragover={(event) => {
-    event.preventDefault()
-    dragActive = true
-  }}
-  ondragleave={() => (dragActive = false)}
-  ondrop={onDrop}
 >
   <PageHeader title="模组 / 插件">
     <Button variant="primary" size="sm" onclick={pick} disabled={uploading}>
@@ -163,7 +196,6 @@
         </div>
       {/each}
     </div>
-    <div class="hint">将 .jar 拖到窗口即可添加。禁用会在文件名末尾追加 .disabled。</div>
   {/if}
 </div>
 
@@ -235,11 +267,6 @@
     color: var(--text-3);
     background: var(--surface-3);
   }
-  .hint {
-    margin-top: 10px;
-    color: var(--text-3);
-    font-size: 11.5px;
-  }
   .loading {
     display: flex;
     align-items: center;
@@ -256,6 +283,10 @@
     border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
     border-radius: var(--radius);
     font-size: 12.5px;
+  }
+  :global(.file-drop-target-active) {
+    outline: 2px dashed var(--accent);
+    outline-offset: -2px;
   }
   .drop-overlay {
     position: absolute;

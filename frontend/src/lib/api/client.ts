@@ -161,6 +161,8 @@ export const api = {
     for (const file of files) form.append('files', file)
     return upload<{ uploaded: number }>(`/servers/${encodeURIComponent(id)}/mods/upload`, form)
   },
+  importMods: (id: string, files: string[]) =>
+    request<{ imported: number }>('POST', `/servers/${encodeURIComponent(id)}/mods/import`, { files }),
   toggleMod: (id: string, file: string) =>
     request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/mods/toggle`, { file }),
   deleteMod: (id: string, file: string) =>

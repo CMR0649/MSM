@@ -176,3 +176,23 @@ func writeReader(path string, reader io.Reader) error {
 	}
 	return closeErr
 }
+
+func (s *Store) ImportMods(id string, paths []string) (int, error) {
+	imported := 0
+	for _, src := range paths {
+		if !strings.HasSuffix(strings.ToLower(src), ".jar") {
+			continue
+		}
+		file, err := os.Open(src)
+		if err != nil {
+			return imported, err
+		}
+		err = s.SaveMod(id, filepath.Base(src), file)
+		file.Close()
+		if err != nil {
+			return imported, err
+		}
+		imported++
+	}
+	return imported, nil
+}

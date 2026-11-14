@@ -5,6 +5,7 @@ package main
 import (
 	"github.com/CMR0649/MSM/internal/server"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 func runDesktop(app *server.App, url string) error {
@@ -23,7 +24,18 @@ func runDesktop(app *server.App, url string) error {
 		URL:                        url,
 		BackgroundColour:           application.NewRGB(243, 243, 243),
 		DefaultContextMenuDisabled: true,
+		EnableFileDrop:             true,
 		JS:                         "window.addEventListener('contextmenu', function (event) { event.preventDefault(); }, true)",
+	})
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		target := ""
+		if details := event.Context().DropTargetDetails(); details != nil {
+			target = details.ElementID
+		}
+		wailsApp.Event.Emit("files-dropped", map[string]any{
+			"files":  event.Context().DroppedFiles(),
+			"target": target,
+		})
 	})
 	disableNativeContextMenu(window)
 	return wailsApp.Run()
