@@ -3,6 +3,8 @@ package cores
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -80,12 +82,12 @@ func LoaderVersions(ctx context.Context, source Source, core, mc string) ([]stri
 		}
 		prefix := mc + "-"
 		out := make([]string, 0)
-		for i := len(meta.Versioning.Versions) - 1; i >= 0; i-- {
-			v := meta.Versioning.Versions[i]
+		for _, v := range meta.Versioning.Versions {
 			if strings.HasPrefix(v, prefix) {
 				out = append(out, strings.TrimPrefix(v, prefix))
 			}
 		}
+		sortVersionsDescending(out)
 		return out, nil
 	case "neoforge":
 		if strings.HasPrefix(mc, "1.20.1") {
@@ -102,14 +104,52 @@ func LoaderVersions(ctx context.Context, source Source, core, mc string) ([]stri
 		}
 		prefix := neoForgePrefix(mc)
 		out := make([]string, 0)
-		for i := len(meta.Versioning.Versions) - 1; i >= 0; i-- {
-			v := meta.Versioning.Versions[i]
+		for _, v := range meta.Versioning.Versions {
 			if strings.HasPrefix(v, prefix) {
 				out = append(out, v)
 			}
 		}
+		sortVersionsDescending(out)
 		return out, nil
 	default:
 		return nil, fmt.Errorf("unsupported core: %s", core)
 	}
+}
+
+func sortVersionsDescending(list []string) {
+	sort.SliceStable(list, func(i, j int) bool {
+		return compareVersionText(list[i], list[j]) > 0
+	})
+}
+
+func compareVersionText(a, b string) int {
+	pa := versionNumbers(a)
+	pb := versionNumbers(b)
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x = pa[i]
+		}
+		if i < len(pb) {
+			y = pb[i]
+		}
+		if x != y {
+			if x > y {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+func versionNumbers(value string) []int {
+	value = strings.SplitN(value, "-", 2)[0]
+	parts := strings.Split(value, ".")
+	out := make([]int, 0, len(parts))
+	for _, part := range parts {
+		n, _ := strconv.Atoi(part)
+		out = append(out, n)
+	}
+	return out
 }

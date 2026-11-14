@@ -507,8 +507,9 @@
     font-family: var(--font-mono);
     font-size: 11.5px;
     line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
+    white-space: pre;
+    word-break: normal;
+    tab-size: 4;
     color: var(--text-2);
   }
   .dialog-text {

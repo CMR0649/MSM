@@ -53,12 +53,33 @@ func installForge(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("Forge installer: %w", err)
 	}
-	launcher := "run.sh"
-	if _, err := os.Stat(filepath.Join(req.Dir, launcher)); err != nil {
-		launcher = "run.bat"
-		if _, err := os.Stat(filepath.Join(req.Dir, launcher)); err != nil {
-			return Result{}, fmt.Errorf("Forge installer did not create a launcher")
-		}
+	launcher, err := findForgeLauncher(req.Dir)
+	if err != nil {
+		return Result{}, err
 	}
 	return Result{CoreVersion: forgeVersion, Launcher: launcher}, nil
+}
+
+func findForgeLauncher(dir string) (string, error) {
+	for _, name := range []string{"run.sh", "run.bat"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return name, nil
+		}
+	}
+	// Forge 1.7.10–1.12.2 installers produce a universal launchable jar
+	// instead of modern run scripts.
+	matches, _ := filepath.Glob(filepath.Join(dir, "forge-*.jar"))
+	for _, match := range matches {
+		base := filepath.Base(match)
+		if strings.HasSuffix(base, "-installer.jar") {
+			continue
+		}
+		if strings.Contains(base, "-universal") {
+			return base, nil
+		}
+	}
+	if len(matches) > 0 {
+		return filepath.Base(matches[0]), nil
+	}
+	return "", fmt.Errorf("Forge installer did not create a launcher")
 }
