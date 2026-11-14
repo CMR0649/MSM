@@ -4,6 +4,8 @@
   import { api } from '$lib/api/client'
   import { app } from '$lib/stores/app.svelte'
   import PageHeader from '$lib/components/PageHeader.svelte'
+  import { toast } from '$lib/stores/toast.svelte'
+  import { errorMessage } from '$lib/format'
   import Button from '$lib/components/Button.svelte'
   import ConsoleView from '$lib/features/ConsoleView.svelte'
 
@@ -21,6 +23,14 @@
     return off
   })
 
+  async function send(command: string) {
+    try {
+      await api.command(server.id, command)
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
   async function load() {
     loading = true
     try {
@@ -37,7 +47,7 @@
     <Button size="sm" variant="secondary" onclick={load} disabled={loading}>刷新</Button>
   </PageHeader>
   <div class="console-wrap">
-    <ConsoleView {lines} interactive height="100%" />
+    <ConsoleView {lines} interactive onsend={send} height="100%" />
   </div>
 </div>
 

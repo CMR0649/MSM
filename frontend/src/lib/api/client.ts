@@ -106,6 +106,8 @@ export const api = {
     ),
   power: (id: string, action: 'start' | 'stop' | 'restart') =>
     request<Server>('POST', `/servers/${encodeURIComponent(id)}/power`, { action }),
+  command: (id: string, command: string) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/command`, { command }),
   createServer: (payload: {
     name: string
     core: string
@@ -114,6 +116,7 @@ export const api = {
     port: number
     memoryMB: number
     javaPath?: string
+    acceptEula: boolean
   }) => request<Server>('POST', '/servers', payload),
 
   javaRuntimes: () => request<JavaList>('GET', '/java/runtimes'),

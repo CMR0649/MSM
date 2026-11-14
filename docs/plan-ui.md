@@ -2,7 +2,7 @@
 
 > 状态：待评审
 > 分支：`dev`
-> 范围：UI 外壳、交互、Web 访问入口与 Java 运行时管理；服务端核心下载/启动等留到后续步骤
+> 范围：UI 外壳、交互、Web 访问入口、Java 运行时与服务器管理；文件/备份/模组等管理能力留到后续步骤
 > 更新：2026-11-13
 
 ## 1. 目标与边界
@@ -20,7 +20,7 @@ MSM（Minecraft Server Manager）是 Go 编写的 Minecraft Java 版服务器管
 
 本阶段非目标：
 
-- 已实现 Java 运行时下载/扫描/管理；服务端核心下载、进程启停、RCON、文件读写、备份、模组管理留到后续步骤。
+- 已实现 Java 运行时、服务端核心下载/安装、进程启停、控制台与实时指标；RCON、文件读写、备份、模组管理留到后续步骤。
 - 上述页面先做完整 UI 骨架与空状态，数据来自 mock，接口契约先定好。
 - 不做多用户、权限组；只做单管理员。
 
@@ -476,3 +476,21 @@ python3 scripts/fonts.py \
 4. 首版仅中文界面。
 5. 嵌入 Noto Regular/Medium/Bold 三个 GB18030 子集字重（约 31.4 MB）。
 6. 托盘、开机自启、单实例放到管理功能阶段。
+
+
+### 7.8 服务器管理（已接入）
+
+- 服务器数据持久化到程序目录的 `servers/servers.json`，实例目录为 `servers/<id>/`。
+- 新建服务器下载/安装核心，写入 EULA 与 `server.properties`，进程就绪后由用户启动。
+- 支持核心：
+  - Vanilla / Snapshot：Mojang version manifest + server jar。
+  - Paper：Fill v3 API。
+  - Purpur：Purpur API。
+  - Fabric：Fabric Meta server launcher。
+  - Quilt：Quilt Installer。
+  - Forge / NeoForge：官方 installer 的 `--installServer`。
+  - Spigot：官方 BuildTools 编译。
+- 启动参数按 Java 版本与内存配置生成；Forge/NeoForge 使用 `run.sh` / `run.bat` 与 `user_jvm_args.txt`。
+- 控制台通过进程 stdin/stdout 双向工作；日志按行推送到 WebSocket。
+- 指标读取 Linux `/proc` 的 CPU/内存，玩家数从日志解析；TPS 暂以 20 展示。
+- 退出 MSM 时向运行中的服务器发送 stop，超时后终止。

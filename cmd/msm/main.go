@@ -81,6 +81,7 @@ func main() {
 		printWebURL(cfg)
 		<-ctx.Done()
 		app.StopWeb()
+		app.Shutdown()
 		return
 	}
 
@@ -103,6 +104,7 @@ func main() {
 		}
 	}
 
+	defer app.Shutdown()
 	if err := runDesktop(app, localURL); err != nil {
 		log.Fatalf("桌面窗口启动失败: %v", err)
 	}

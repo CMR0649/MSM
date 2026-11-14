@@ -58,7 +58,7 @@
     <StatusBadge status={server.status} compact />
     <div class="names">
       <span class="name">{server.name}</span>
-      <span class="sub">{server.core}{server.coreVersion ? ` ${server.coreVersion}` : ''} · {server.version}</span>
+      <span class="sub">{server.core}{server.coreVersion && server.coreVersion !== server.version ? ` ${server.coreVersion}` : ''} · {server.version}</span>
     </div>
   </div>
 

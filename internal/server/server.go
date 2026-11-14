@@ -47,7 +47,7 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 		cfg:         cfg,
 		cfgPath:     cfgPath,
 		auth:        auth.NewManager(cfg, cfgPath),
-		store:       mock.NewStore(),
+		store:       mock.NewStore(filepath.Join(filepath.Dir(cfgPath), "servers")),
 		hub:         newHub(),
 		shell:       shell,
 		devURL:      devURL,
@@ -63,6 +63,7 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 	return a
 }
 
+func (a *App) Shutdown()                             { a.store.Shutdown() }
 func (a *App) Auth() *auth.Manager                   { return a.auth }
 func (a *App) Java() *java.Manager                   { return a.java }
 func (a *App) Config() *config.Config                { return a.cfg }
@@ -99,6 +100,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/servers/{id}/metrics", a.require(a.handleMetrics))
 	mux.HandleFunc("GET /api/v1/servers/{id}/console", a.require(a.handleConsole))
 	mux.HandleFunc("POST /api/v1/servers/{id}/power", a.require(a.handlePower))
+	mux.HandleFunc("POST /api/v1/servers/{id}/command", a.require(a.handleCommand))
 
 	mux.HandleFunc("GET /api/v1/ws", a.require(a.handleWS))
 
@@ -127,22 +129,6 @@ func (a *App) StartBackground(ctx context.Context) {
 					}
 					if p, ok := a.store.Current(srv.ID); ok {
 						a.hub.broadcast(mock.Event{Type: "metrics", ServerID: srv.ID, Data: p})
-					}
-				}
-			}
-		}
-	}()
-	go func() {
-		t := time.NewTicker(5 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				for _, srv := range a.store.List() {
-					if line, ok := a.store.NextConsole(srv.ID); ok {
-						a.hub.broadcast(mock.Event{Type: "console", ServerID: srv.ID, Data: line})
 					}
 				}
 			}

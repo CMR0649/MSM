@@ -8,6 +8,7 @@ import (
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/version"
 )
 
@@ -252,8 +253,13 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		Port        int    `json:"port"`
 		MemoryMB    int    `json:"memoryMB"`
 		JavaPath    string `json:"javaPath"`
+		AcceptEULA  bool   `json:"acceptEula"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if !req.AcceptEULA {
+		writeErr(w, http.StatusBadRequest, "eula_required", "请先接受 Minecraft EULA")
 		return
 	}
 	if strings.TrimSpace(req.Version) == "" {
@@ -298,7 +304,11 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		javaPath = rec.Runtime.Path
 		javaVersion = rec.Runtime.Version
 	}
-	srv, err := a.store.Create(req.Name, req.Core, req.CoreVersion, req.Version, req.Port, req.MemoryMB, javaPath, javaVersion)
+	srv, err := a.store.Create(r.Context(), mock.CreateRequest{
+		Name: req.Name, Core: req.Core, CoreVersion: req.CoreVersion, Version: req.Version,
+		Port: req.Port, MemoryMB: req.MemoryMB, JavaPath: javaPath, JavaVersion: javaVersion,
+		AcceptEULA: req.AcceptEULA,
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
@@ -343,6 +353,24 @@ func (a *App) handlePower(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, srv)
+}
+
+func (a *App) handleCommand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Command string `json:"command"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Command) == "" {
+		writeErr(w, http.StatusBadRequest, "empty_command", "命令不能为空")
+		return
+	}
+	if err := a.store.Command(r.PathValue("id"), req.Command); err != nil {
+		writeErr(w, http.StatusConflict, "command_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (a *App) handleMetrics(w http.ResponseWriter, r *http.Request) {

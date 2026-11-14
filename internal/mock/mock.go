@@ -1,14 +1,24 @@
 package mock
 
 import (
+	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"math"
-	"sort"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/CMR0649/MSM/internal/cores"
 )
 
 const (
@@ -39,6 +49,9 @@ type Server struct {
 	Motd          string  `json:"motd"`
 	JavaPath      string  `json:"javaPath,omitempty"`
 	JavaVersion   string  `json:"javaVersion,omitempty"`
+	Launcher      string  `json:"launcher,omitempty"`
+	Error         string  `json:"error,omitempty"`
+	CreatedAt     int64   `json:"createdAt,omitempty"`
 }
 
 type Point struct {
@@ -63,53 +76,53 @@ type Event struct {
 	Data     any    `json:"data,omitempty"`
 }
 
+type CreateRequest struct {
+	Name        string
+	Core        string
+	CoreVersion string
+	Version     string
+	Port        int
+	MemoryMB    int
+	JavaPath    string
+	JavaVersion string
+	AcceptEULA  bool
+	Progress    func(cores.Progress)
+}
+
+type process struct {
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	started  time.Time
+	done     chan struct{}
+	stopping bool
+	lastCPU  uint64
+	lastAt   time.Time
+}
+
 type Store struct {
-	mu       sync.Mutex
-	servers  map[string]*Server
-	order    []string
-	started  map[string]time.Time
-	onChange func(Event)
+	mu        sync.Mutex
+	root      string
+	storePath string
+	servers   map[string]*Server
+	order     []string
+	procs     map[string]*process
+	lines     map[string][]ConsoleLine
+	history   map[string][]Point
+	onChange  func(Event)
 }
 
-func NewStore() *Store {
+func NewStore(root string) *Store {
 	s := &Store{
-		servers: make(map[string]*Server),
-		started: make(map[string]time.Time),
+		root:      root,
+		storePath: filepath.Join(root, "servers.json"),
+		servers:   make(map[string]*Server),
+		procs:     make(map[string]*process),
+		lines:     make(map[string][]ConsoleLine),
+		history:   make(map[string][]Point),
 	}
-	s.add(Server{
-		ID: "survival", Name: "生存服", Status: StatusRunning,
-		Core: "Paper", CoreVersion: "Build 423", Version: "1.21.4", Address: "192.168.1.10", Port: 25565,
-		PlayersOnline: 12, PlayersMax: 20, MemoryLimitMB: 8192, MemoryUsedMB: 5320,
-		CPU: 34.6, TPS: 19.94, UptimeSeconds: 3*3600 + 12*60,
-		Directory: "servers/survival", Motd: "MSM 生存服 · 原版体验",
-	})
-	s.add(Server{
-		ID: "creative", Name: "创造服", Status: StatusStopped,
-		Core: "Fabric", CoreVersion: "0.16.9", Version: "1.21.4", Address: "192.168.1.10", Port: 25566,
-		PlayersOnline: 0, PlayersMax: 10, MemoryLimitMB: 4096,
-		Directory: "servers/creative", Motd: "自由建造",
-	})
-	s.add(Server{
-		ID: "modded", Name: "整合包测试", Status: StatusRunning,
-		Core: "NeoForge", CoreVersion: "21.1.80", Version: "1.21.1", Address: "192.168.1.10", Port: 25567,
-		PlayersOnline: 3, PlayersMax: 8, MemoryLimitMB: 12288, MemoryUsedMB: 9024,
-		CPU: 58.2, TPS: 19.61, UptimeSeconds: 51 * 60,
-		Directory: "servers/modded", Motd: "Create + Farmer's Delight",
-	})
-	s.add(Server{
-		ID: "skyblock", Name: "空岛", Status: StatusStopped,
-		Core: "Purpur", CoreVersion: "Build 2194", Version: "1.20.6", Address: "192.168.1.10", Port: 25568,
-		PlayersOnline: 0, PlayersMax: 16, MemoryLimitMB: 6144,
-		Directory: "servers/skyblock", Motd: "空岛生存",
-	})
-	s.started["survival"] = time.Now().Add(-(3*3600 + 12*60) * time.Second)
-	s.started["modded"] = time.Now().Add(-51 * time.Minute)
+	_ = os.MkdirAll(root, 0o755)
+	s.load()
 	return s
-}
-
-func (s *Store) add(srv Server) {
-	s.servers[srv.ID] = &srv
-	s.order = append(s.order, srv.ID)
 }
 
 func (s *Store) SetOnChange(fn func(Event)) {
@@ -127,23 +140,60 @@ func (s *Store) emit(ev Event) {
 	}
 }
 
+type persisted struct {
+	Servers []Server `json:"servers"`
+}
+
+func (s *Store) load() {
+	b, err := os.ReadFile(s.storePath)
+	if err != nil {
+		return
+	}
+	var data persisted
+	if json.Unmarshal(b, &data) != nil {
+		return
+	}
+	for _, srv := range data.Servers {
+		srv.Status = StatusStopped
+		srv.Error = ""
+		srv.CPU = 0
+		srv.MemoryUsedMB = 0
+		srv.PlayersOnline = 0
+		srv.TPS = 0
+		srv.UptimeSeconds = 0
+		copy := srv
+		s.servers[copy.ID] = &copy
+		s.order = append(s.order, copy.ID)
+	}
+}
+
+func (s *Store) saveLocked() {
+	data := persisted{Servers: make([]Server, 0, len(s.order))}
+	for _, id := range s.order {
+		if srv, ok := s.servers[id]; ok {
+			data.Servers = append(data.Servers, *srv)
+		}
+	}
+	b, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(s.root, 0o755)
+	tmp := s.storePath + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, s.storePath)
+	}
+}
+
+func (s *Store) add(srv Server) {
+	s.servers[srv.ID] = &srv
+	s.order = append(s.order, srv.ID)
+}
+
 func (s *Store) snapshotLocked(srv *Server) Server {
 	out := *srv
-	if srv.Status == StatusRunning {
-		if t, ok := s.started[srv.ID]; ok {
-			out.UptimeSeconds = int64(time.Since(t).Seconds())
-		}
-		p := pointAt(*srv, time.Now())
-		out.CPU = p.CPU
-		out.MemoryUsedMB = p.MemoryMB
-		out.PlayersOnline = p.Players
-		out.TPS = p.TPS
-	} else {
-		out.CPU = 0
-		out.MemoryUsedMB = 0
-		out.PlayersOnline = 0
-		out.TPS = 0
-		out.UptimeSeconds = 0
+	if p := s.procs[srv.ID]; p != nil && srv.Status == StatusRunning {
+		out.UptimeSeconds = int64(time.Since(p.started).Seconds())
 	}
 	return out
 }
@@ -170,254 +220,428 @@ func (s *Store) Get(id string) (Server, bool) {
 	return s.snapshotLocked(srv), true
 }
 
-func (s *Store) Power(id, action string) (Server, error) {
-	s.mu.Lock()
-	srv, ok := s.servers[id]
-	if !ok {
-		s.mu.Unlock()
-		return Server{}, fmt.Errorf("server not found")
-	}
-	switch action {
-	case "start":
-		if srv.Status != StatusStopped && srv.Status != StatusError {
-			s.mu.Unlock()
-			return Server{}, fmt.Errorf("server is %s", srv.Status)
-		}
-		srv.Status = StatusStarting
-		s.started[id] = time.Now()
-		s.mu.Unlock()
-		s.emit(Event{Type: "status", ServerID: id, Data: StatusStarting})
-		go s.finish(id, StatusRunning, 2*time.Second)
-	case "stop":
-		if srv.Status != StatusRunning {
-			s.mu.Unlock()
-			return Server{}, fmt.Errorf("server is %s", srv.Status)
-		}
-		srv.Status = StatusStopping
-		s.mu.Unlock()
-		s.emit(Event{Type: "status", ServerID: id, Data: StatusStopping})
-		go s.finish(id, StatusStopped, 2*time.Second)
-	case "restart":
-		if srv.Status != StatusRunning {
-			s.mu.Unlock()
-			return Server{}, fmt.Errorf("server is %s", srv.Status)
-		}
-		srv.Status = StatusStopping
-		s.mu.Unlock()
-		s.emit(Event{Type: "status", ServerID: id, Data: StatusStopping})
-		go func() {
-			time.Sleep(2 * time.Second)
-			s.setStatus(id, StatusStarting)
-			s.started[id] = time.Now()
-			time.Sleep(2 * time.Second)
-			s.setStatus(id, StatusRunning)
-		}()
-	default:
-		s.mu.Unlock()
-		return Server{}, fmt.Errorf("unknown action %q", action)
-	}
-	s.mu.Lock()
-	out := s.snapshotLocked(srv)
-	s.mu.Unlock()
-	return out, nil
-}
-
-func (s *Store) finish(id, status string, d time.Duration) {
-	time.Sleep(d)
-	s.setStatus(id, status)
-}
-
-func (s *Store) setStatus(id, status string) {
-	s.mu.Lock()
-	srv, ok := s.servers[id]
-	if !ok {
-		s.mu.Unlock()
-		return
-	}
-	srv.Status = status
-	s.mu.Unlock()
-	s.emit(Event{Type: "status", ServerID: id, Data: status})
-}
-
-func (s *Store) Create(name, core, coreVersion, version string, port, memoryMB int, javaPath, javaVersion string) (Server, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+func (s *Store) Create(ctx context.Context, req CreateRequest) (Server, error) {
+	if strings.TrimSpace(req.Name) == "" {
 		return Server{}, fmt.Errorf("name is required")
 	}
-	if core == "" {
-		core = "Paper"
+	if !req.AcceptEULA {
+		return Server{}, fmt.Errorf("请先接受 Minecraft EULA")
 	}
-	if version == "" {
-		version = "1.21.4"
+	if req.Port < 1 || req.Port > 65535 {
+		return Server{}, fmt.Errorf("invalid port")
 	}
-	if coreVersion == "" && core != "Vanilla" && core != "Snapshot" {
-		coreVersion = "latest"
+	if req.MemoryMB < 512 {
+		return Server{}, fmt.Errorf("memory must be at least 512 MB")
 	}
-	if port < 1 || port > 65535 {
-		port = 25569
+	if req.Version == "" {
+		return Server{}, fmt.Errorf("minecraft version is required")
 	}
-	if memoryMB < 512 {
-		memoryMB = 2048
+	if req.JavaPath == "" {
+		return Server{}, fmt.Errorf("java runtime is required")
+	}
+	id := randomID()
+	dir := filepath.Join(s.root, id)
+	result, err := cores.Install(ctx, cores.Request{
+		Core:        req.Core,
+		MCVersion:   req.Version,
+		CoreVersion: req.CoreVersion,
+		Dir:         dir,
+		JavaPath:    req.JavaPath,
+		Progress:    req.Progress,
+	})
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return Server{}, err
+	}
+	if err := writeServerConfig(dir, req); err != nil {
+		_ = os.RemoveAll(dir)
+		return Server{}, err
+	}
+	srv := Server{
+		ID:            id,
+		Name:          strings.TrimSpace(req.Name),
+		Status:        StatusStopped,
+		Core:          req.Core,
+		CoreVersion:   result.CoreVersion,
+		Version:       req.Version,
+		Address:       localAddress(),
+		Port:          req.Port,
+		PlayersMax:    20,
+		MemoryLimitMB: req.MemoryMB,
+		Directory:     "servers/" + id,
+		Motd:          strings.TrimSpace(req.Name),
+		JavaPath:      req.JavaPath,
+		JavaVersion:   req.JavaVersion,
+		Launcher:      result.Launcher,
+		CreatedAt:     time.Now().Unix(),
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	id := randomID()
-	srv := &Server{
-		ID: id, Name: name, Status: StatusStopped, Core: core, CoreVersion: coreVersion, Version: version,
-		Address: "192.168.1.10", Port: port, PlayersMax: 20, MemoryLimitMB: memoryMB,
-		Directory: "servers/" + id, Motd: name,
-		JavaPath: javaPath, JavaVersion: javaVersion,
+	s.add(srv)
+	s.saveLocked()
+	s.mu.Unlock()
+	s.emit(Event{Type: "created", Data: srv})
+	return srv, nil
+}
+
+func writeServerConfig(dir string, req CreateRequest) error {
+	eula := "eula=false\n"
+	if req.AcceptEULA {
+		eula = "eula=true\n"
 	}
-	s.add(*srv)
-	out := s.snapshotLocked(srv)
-	go s.emit(Event{Type: "created", Data: out})
-	return out, nil
+	if err := os.WriteFile(filepath.Join(dir, "eula.txt"), []byte(eula), 0o644); err != nil {
+		return err
+	}
+	props := fmt.Sprintf("server-port=%d\nmotd=%s\nmax-players=20\nonline-mode=true\nlevel-name=world\n", req.Port, strings.ReplaceAll(req.Name, "\n", " "))
+	return os.WriteFile(filepath.Join(dir, "server.properties"), []byte(props), 0o644)
+}
+
+func (s *Store) Power(id, action string) (Server, error) {
+	switch action {
+	case "start":
+		if err := s.start(id); err != nil {
+			return Server{}, err
+		}
+	case "stop":
+		if err := s.stop(id); err != nil {
+			return Server{}, err
+		}
+	case "restart":
+		go func() {
+			_ = s.stop(id)
+			s.mu.Lock()
+			for {
+				p := s.procs[id]
+				if p == nil {
+					break
+				}
+				s.mu.Unlock()
+				time.Sleep(500 * time.Millisecond)
+				s.mu.Lock()
+			}
+			s.mu.Unlock()
+			_ = s.start(id)
+		}()
+	default:
+		return Server{}, fmt.Errorf("unknown action %q", action)
+	}
+	srv, ok := s.Get(id)
+	if !ok {
+		return Server{}, fmt.Errorf("server not found")
+	}
+	return srv, nil
+}
+
+func (s *Store) start(id string) error {
+	s.mu.Lock()
+	srv, ok := s.servers[id]
+	if !ok {
+		s.mu.Unlock()
+		return fmt.Errorf("server not found")
+	}
+	if srv.Status == StatusRunning || srv.Status == StatusStarting || srv.Status == StatusStopping {
+		s.mu.Unlock()
+		return fmt.Errorf("server is %s", srv.Status)
+	}
+	cmd, stdin, stdout, stderr, err := s.commandForLocked(srv)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	p := &process{cmd: cmd, stdin: stdin, started: time.Now(), done: make(chan struct{})}
+	s.procs[id] = p
+	srv.Status = StatusStarting
+	srv.Error = ""
+	s.saveLocked()
+	snapshot := s.snapshotLocked(srv)
+	s.mu.Unlock()
+	s.emit(Event{Type: "status", ServerID: id, Data: StatusStarting})
+	if err := cmd.Start(); err != nil {
+		s.mu.Lock()
+		delete(s.procs, id)
+		srv.Status = StatusError
+		srv.Error = err.Error()
+		s.saveLocked()
+		s.mu.Unlock()
+		s.emit(Event{Type: "status", ServerID: id, Data: StatusError})
+		return err
+	}
+	_ = snapshot
+	go s.readPipe(id, p, stdout)
+	go s.readPipe(id, p, stderr)
+	go s.wait(id, p)
+	return nil
+}
+
+func (s *Store) commandForLocked(srv *Server) (*exec.Cmd, io.WriteCloser, io.ReadCloser, io.ReadCloser, error) {
+	dir := filepath.Join(s.root, srv.ID)
+	launcher := srv.Launcher
+	if launcher == "" {
+		launcher = "server.jar"
+	}
+	javaHome := filepath.Dir(filepath.Dir(srv.JavaPath))
+	env := append(os.Environ(), "JAVA_HOME="+javaHome, "PATH="+filepath.Dir(srv.JavaPath)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var cmd *exec.Cmd
+	if strings.HasSuffix(strings.ToLower(launcher), ".sh") {
+		if err := writeJVMArgs(dir, srv.MemoryLimitMB); err != nil {
+			return nil, nil, nil, nil, err
+		}
+		cmd = exec.Command("/bin/sh", launcher, "nogui")
+	} else if strings.HasSuffix(strings.ToLower(launcher), ".bat") {
+		if err := writeJVMArgs(dir, srv.MemoryLimitMB); err != nil {
+			return nil, nil, nil, nil, err
+		}
+		cmd = exec.Command("cmd", "/c", launcher, "nogui")
+	} else {
+		cmd = exec.Command(srv.JavaPath, "-Xms"+strconv.Itoa(srv.MemoryLimitMB/2)+"M", "-Xmx"+strconv.Itoa(srv.MemoryLimitMB)+"M", "-Dfile.encoding=UTF-8", "-jar", launcher, "nogui")
+	}
+	cmd.Dir = dir
+	cmd.Env = env
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return cmd, stdin, stdout, stderr, nil
+}
+
+func writeJVMArgs(dir string, memoryMB int) error {
+	body := fmt.Sprintf("-Xms%dM\n-Xmx%dM\n", memoryMB/2, memoryMB)
+	return os.WriteFile(filepath.Join(dir, "user_jvm_args.txt"), []byte(body), 0o644)
+}
+
+func (s *Store) readPipe(id string, p *process, pipe io.ReadCloser) {
+	if pipe == nil {
+		return
+	}
+	sc := bufio.NewScanner(pipe)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		s.handleLine(id, sc.Text())
+	}
+}
+
+var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+func (s *Store) handleLine(id, raw string) {
+	line := ansiPattern.ReplaceAllString(raw, "")
+	level := "INFO"
+	if strings.Contains(line, "WARN]") {
+		level = "WARN"
+	} else if strings.Contains(line, "ERROR]") || strings.Contains(line, "FATAL]") {
+		level = "ERROR"
+	}
+	text := line
+	if strings.HasPrefix(text, "[") {
+		if idx := strings.Index(text, "]: "); idx >= 0 {
+			text = text[idx+3:]
+		}
+	}
+	broadcast := ConsoleLine{T: time.Now().Unix(), Level: level, Text: text}
+	s.mu.Lock()
+	s.lines[id] = append(s.lines[id], broadcast)
+	if len(s.lines[id]) > 1000 {
+		s.lines[id] = s.lines[id][len(s.lines[id])-1000:]
+	}
+	statusChanged := false
+	if srv := s.servers[id]; srv != nil {
+		oldStatus := srv.Status
+		if strings.Contains(text, "Done (") {
+			srv.Status = StatusRunning
+		} else if strings.Contains(text, "Stopping server") {
+			srv.Status = StatusStopping
+		} else if strings.Contains(text, "joined the game") {
+			if srv.PlayersOnline < srv.PlayersMax {
+				srv.PlayersOnline++
+			}
+		} else if strings.Contains(text, "left the game") {
+			if srv.PlayersOnline > 0 {
+				srv.PlayersOnline--
+			}
+		}
+		statusChanged = srv.Status != oldStatus
+	}
+	s.mu.Unlock()
+	s.emit(Event{Type: "console", ServerID: id, Data: broadcast})
+	if statusChanged {
+		s.emit(Event{Type: "status", ServerID: id, Data: s.status(id)})
+	}
+}
+
+func (s *Store) status(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if srv := s.servers[id]; srv != nil {
+		return srv.Status
+	}
+	return StatusStopped
+}
+
+func (s *Store) wait(id string, p *process) {
+	err := p.cmd.Wait()
+	close(p.done)
+	s.mu.Lock()
+	current := s.procs[id]
+	if current == p {
+		delete(s.procs, id)
+	}
+	srv := s.servers[id]
+	if srv != nil {
+		if srv.Status == StatusStopping {
+			srv.Status = StatusStopped
+		} else if err != nil {
+			srv.Status = StatusError
+			srv.Error = err.Error()
+		} else {
+			srv.Status = StatusStopped
+		}
+		srv.CPU = 0
+		srv.MemoryUsedMB = 0
+		srv.PlayersOnline = 0
+		srv.TPS = 0
+		srv.UptimeSeconds = 0
+		s.saveLocked()
+	}
+	s.mu.Unlock()
+	s.emit(Event{Type: "status", ServerID: id, Data: s.status(id)})
+}
+
+func (s *Store) stop(id string) error {
+	s.mu.Lock()
+	srv, ok := s.servers[id]
+	if !ok {
+		s.mu.Unlock()
+		return fmt.Errorf("server not found")
+	}
+	p := s.procs[id]
+	if p == nil {
+		srv.Status = StatusStopped
+		s.mu.Unlock()
+		return nil
+	}
+	if srv.Status != StatusRunning && srv.Status != StatusStarting {
+		s.mu.Unlock()
+		return fmt.Errorf("server is %s", srv.Status)
+	}
+	srv.Status = StatusStopping
+	p.stopping = true
+	_, _ = io.WriteString(p.stdin, "stop\n")
+	s.mu.Unlock()
+	s.emit(Event{Type: "status", ServerID: id, Data: StatusStopping})
+	go func() {
+		select {
+		case <-p.done:
+		case <-time.After(20 * time.Second):
+			_ = p.cmd.Process.Kill()
+		}
+	}()
+	return nil
 }
 
 func (s *Store) Metrics(id, rng string) ([]Point, error) {
 	s.mu.Lock()
-	srv, ok := s.servers[id]
-	if !ok {
-		s.mu.Unlock()
+	defer s.mu.Unlock()
+	if _, ok := s.servers[id]; !ok {
 		return nil, fmt.Errorf("server not found")
 	}
-	base := *srv
-	s.mu.Unlock()
-
-	step, count := rangeParams(rng)
-	now := time.Now()
-	out := make([]Point, 0, count)
-	for i := 0; i < count; i++ {
-		t := now.Add(-time.Duration(count-1-i) * step)
-		out = append(out, pointAt(base, t))
+	points := s.history[id]
+	if len(points) == 0 {
+		return []Point{}, nil
+	}
+	duration := parseRange(rng)
+	cutoff := time.Now().Add(-duration).Unix()
+	out := make([]Point, 0, len(points))
+	for _, p := range points {
+		if p.T >= cutoff {
+			out = append(out, p)
+		}
 	}
 	return out, nil
 }
 
 func (s *Store) Current(id string) (Point, bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	srv, ok := s.servers[id]
 	if !ok {
-		s.mu.Unlock()
 		return Point{}, false
 	}
-	base := *srv
-	s.mu.Unlock()
-	return pointAt(base, time.Now()), true
+	p := Point{T: time.Now().Unix(), TPS: 20}
+	if proc := s.procs[id]; proc != nil && srv.Status == StatusRunning {
+		cpu, mem := procUsage(proc)
+		p.CPU = cpu
+		p.MemoryMB = mem
+		p.Players = srv.PlayersOnline
+		srv.CPU = cpu
+		srv.MemoryUsedMB = mem
+		srv.TPS = 20
+		srv.PlayersOnline = p.Players
+		srv.UptimeSeconds = int64(time.Since(proc.started).Seconds())
+	}
+	s.history[id] = append(s.history[id], p)
+	if len(s.history[id]) > 720 {
+		s.history[id] = s.history[id][len(s.history[id])-720:]
+	}
+	return p, true
 }
 
 func (s *Store) Console(id string, limit int) ([]ConsoleLine, error) {
 	s.mu.Lock()
-	srv, ok := s.servers[id]
-	if !ok {
-		s.mu.Unlock()
+	defer s.mu.Unlock()
+	if _, ok := s.servers[id]; !ok {
 		return nil, fmt.Errorf("server not found")
 	}
-	base := *srv
-	s.mu.Unlock()
+	lines := s.lines[id]
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
-	now := time.Now()
-	pool := consolePool(base)
-	out := make([]ConsoleLine, 0, limit)
-	for i := 0; i < limit; i++ {
-		line := pool[(i+int(now.Unix()/3))%len(pool)]
-		out = append(out, ConsoleLine{
-			T:     now.Add(-time.Duration(limit-i) * 3 * time.Second).Unix(),
-			Level: line.level,
-			Text:  line.text,
-		})
+	if len(lines) > limit {
+		lines = lines[len(lines)-limit:]
 	}
-	return out, nil
+	return append([]ConsoleLine(nil), lines...), nil
 }
 
-func (s *Store) NextConsole(id string) (ConsoleLine, bool) {
-	s.mu.Lock()
-	srv, ok := s.servers[id]
-	if !ok || srv.Status != StatusRunning {
-		s.mu.Unlock()
-		return ConsoleLine{}, false
-	}
-	base := *srv
-	s.mu.Unlock()
-	pool := consolePool(base)
-	line := pool[int(time.Now().Unix()/4)%len(pool)]
-	return ConsoleLine{T: time.Now().Unix(), Level: line.level, Text: line.text}, true
-}
+func (s *Store) NextConsole(id string) (ConsoleLine, bool) { return ConsoleLine{}, false }
 
-func pointAt(srv Server, t time.Time) Point {
-	if srv.Status != StatusRunning {
-		return Point{T: t.Unix()}
-	}
-	seed := float64(len(srv.ID)*17 + srv.Port)
-	phase := float64(t.Unix())/60 + seed
-	cpu := 34 + 16*math.Sin(phase/11) + 7*math.Sin(phase/3.1) + 4*math.Sin(phase/1.7) + 2.2*math.Sin(float64(t.Unix())/2.7)
-	if cpu < 5 {
-		cpu = 5
-	}
-	if cpu > 96 {
-		cpu = 96
-	}
-	mem := float64(srv.MemoryLimitMB) * (0.52 + 0.12*math.Sin(phase/17) + 0.04*math.Sin(phase/4) + 0.004*math.Sin(float64(t.Unix())/1.9))
-	players := srv.PlayersOnline + int(2*math.Sin(phase/9))
-	if players < 0 {
-		players = 0
-	}
-	if players > srv.PlayersMax {
-		players = srv.PlayersMax
-	}
-	return Point{
-		T:        t.Unix(),
-		CPU:      round1(cpu),
-		MemoryMB: int(mem),
-		Players:  players,
-		TPS:      round2(19.9 + 0.1*math.Sin(phase/13) + 0.02*math.Sin(float64(t.Unix())/3.1)),
-		NetInKB:  round1(180 + 90*math.Sin(phase/5.5) + 40*math.Sin(phase/1.9)),
-		NetOutKB: round1(120 + 60*math.Sin(phase/6.2) + 25*math.Sin(phase/2.2)),
-	}
-}
-
-func rangeParams(rng string) (time.Duration, int) {
+func parseRange(rng string) time.Duration {
 	switch rng {
-	case "15m":
-		return 5 * time.Second, 180
+	case "1h":
+		return time.Hour
 	case "6h":
-		return 2 * time.Minute, 180
+		return 6 * time.Hour
 	case "24h":
-		return 10 * time.Minute, 144
-	case "7d":
-		return time.Hour, 168
+		return 24 * time.Hour
 	default:
-		return 30 * time.Second, 120
+		return time.Hour
 	}
 }
 
-func round1(v float64) float64 { return math.Round(v*10) / 10 }
-func round2(v float64) float64 { return math.Round(v*100) / 100 }
-
-type line struct {
-	level string
-	text  string
-}
-
-func consolePool(srv Server) []line {
-	return []line{
-		{"INFO", fmt.Sprintf("[Server thread/INFO]: Starting minecraft server version %s", srv.Version)},
-		{"INFO", "[Server thread/INFO]: Loading properties"},
-		{"INFO", "[Server thread/INFO]: Default game type: SURVIVAL"},
-		{"INFO", fmt.Sprintf("[Server thread/INFO]: This server is running %s", srv.Core)},
-		{"INFO", "[Server thread/INFO]: Preparing level \"world\""},
-		{"INFO", "[Server thread/INFO]: Preparing spawn area: 42%"},
-		{"INFO", "[Server thread/INFO]: Done (4.812s)! For help, type \"help\""},
-		{"INFO", fmt.Sprintf("[Server thread/INFO]: %s joined the game", "Steve")},
-		{"INFO", fmt.Sprintf("[Server thread/INFO]: %s joined the game", "Alex")},
-		{"INFO", "[Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld"},
-		{"WARN", "[Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2141ms behind"},
-		{"INFO", "[Server thread/INFO]: <Steve> 有人要一起去下界吗"},
-		{"INFO", "[Server thread/INFO]: <Alex> 等我挖完这组钻石"},
-		{"INFO", "[Server thread/INFO]: Saved the game"},
+func localAddress() string {
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, _ := iface.Addrs()
+			for _, addr := range addrs {
+				ipNet, ok := addr.(*net.IPNet)
+				if !ok || ipNet.IP.IsLoopback() {
+					continue
+				}
+				if ip4 := ipNet.IP.To4(); ip4 != nil {
+					return ip4.String()
+				}
+			}
+		}
 	}
+	return "127.0.0.1"
 }
 
 func randomID() string {
@@ -426,6 +650,55 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
-func SortServers(list []Server) {
-	sort.SliceStable(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+func (s *Store) Command(id, command string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.procs[id]
+	if p == nil {
+		return fmt.Errorf("server is not running")
+	}
+	_, err := io.WriteString(p.stdin, command+"\n")
+	return err
+}
+
+func (s *Store) FindByJava(path string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, srv := range s.servers {
+		if srv.JavaPath == path && srv.Status == StatusRunning {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) Shutdown() {
+	s.mu.Lock()
+	procs := make(map[string]*process, len(s.procs))
+	for id, p := range s.procs {
+		procs[id] = p
+	}
+	s.mu.Unlock()
+	for _, p := range procs {
+		if p.stdin != nil {
+			_, _ = io.WriteString(p.stdin, "stop\n")
+		}
+	}
+	deadline := time.Now().Add(12 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		remaining := len(s.procs)
+		s.mu.Unlock()
+		if remaining == 0 {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	s.mu.Lock()
+	for _, p := range s.procs {
+		if p.cmd.Process != nil {
+			_ = p.cmd.Process.Kill()
+		}
+	}
+	s.mu.Unlock()
 }

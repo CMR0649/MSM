@@ -5,6 +5,7 @@
   import Icon from '$lib/components/Icon.svelte'
   import TextField from '$lib/components/TextField.svelte'
   import Select from '$lib/components/Select.svelte'
+  import Toggle from '$lib/components/Toggle.svelte'
   import { api } from '$lib/api/client'
   import { errorMessage } from '$lib/format'
   import { toast } from '$lib/stores/toast.svelte'
@@ -41,15 +42,7 @@
     '1.16.5',
     '1.12.2',
   ]
-  const coreVersions: Record<string, { label: string; options: string[] }> = {
-    Paper: { label: '构建号', options: ['Build 423', 'Build 422', 'Build 421'] },
-    Purpur: { label: '构建号', options: ['Build 2194', 'Build 2193', 'Build 2192'] },
-    Spigot: { label: '构建号', options: ['Build 4234', 'Build 4233', 'Build 4232'] },
-    Fabric: { label: 'Loader 版本', options: ['0.16.9', '0.16.8', '0.16.5'] },
-    Quilt: { label: 'Loader 版本', options: ['0.27.0', '0.26.4', '0.26.1'] },
-    Forge: { label: 'Forge 版本', options: ['47.3.0', '47.2.1', '47.1.3'] },
-    NeoForge: { label: 'NeoForge 版本', options: ['21.1.80', '21.1.77', '21.0.167'] },
-  }
+
   const defaultVersions: Record<string, string> = {
     Vanilla: '1.21.4',
     Snapshot: '1.21.4',
@@ -72,11 +65,11 @@
 
   let step = $state(1)
   let core = $state('Paper')
-  let coreVersion = $state('Build 423')
   let version = $state('1.21.4')
   let name = $state('')
   let port = $state('25569')
   let memory = $state('4096')
+  let acceptEula = $state(false)
   let submitting = $state(false)
   let error = $state('')
   let javaRec = $state<JavaRecommendation | null>(null)
@@ -87,18 +80,17 @@
   let javaToken = 0
 
   const coreLabel = $derived(cores.find((item) => item.id === core)?.label ?? core)
-  const coreVersionOptions = $derived(coreVersions[core] ?? null)
   const javaRuntime = $derived(javaRec?.runtime ?? null)
 
   $effect(() => {
     if (!open) return
     step = 1
     core = 'Paper'
-    coreVersion = 'Build 423'
     version = '1.21.4'
     name = ''
     port = '25569'
     memory = '4096'
+    acceptEula = false
     error = ''
     javaRec = null
     javaError = ''
@@ -153,7 +145,6 @@
 
   function chooseCore(id: string) {
     core = id
-    coreVersion = coreVersions[id]?.options[0] ?? ''
     version = defaultVersions[id] ?? '1.21.4'
     error = ''
   }
@@ -181,6 +172,10 @@
       error = '请填写服务器名称'
       return
     }
+    if (!acceptEula) {
+      error = '请先接受 Minecraft EULA'
+      return
+    }
     const portNumber = Number(port)
     if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
       error = '端口需要在 1–65535 之间'
@@ -191,11 +186,12 @@
       const server = await api.createServer({
         name: name.trim(),
         core,
-        coreVersion,
+        coreVersion: '',
         version,
         port: portNumber,
         memoryMB: Number(memory),
         javaPath: javaRuntime?.path,
+        acceptEula,
       })
       oncreated?.(server)
       open = false
@@ -233,21 +229,15 @@
   {:else if step === 2}
     <div class="form-grid">
       <Select label="Minecraft 版本" bind:value={version} options={versions.map((v) => ({ value: v, label: v }))} />
-      {#if coreVersionOptions}
-        <Select
-          label={coreVersionOptions.label}
-          bind:value={coreVersion}
-          options={coreVersionOptions.options.map((v) => ({ value: v, label: v }))}
-        />
-      {/if}
       <Select label="内存上限" bind:value={memory} options={memoryOptions} />
       <TextField label="端口" bind:value={port} inputmode="numeric" />
     </div>
   {:else}
     <div class="form-grid">
       <TextField label="服务器名称" bind:value={name} required />
+      <Toggle label="我接受 Minecraft EULA" bind:checked={acceptEula} />
       <div class="summary">
-        <div><span class="muted">核心</span><span>{coreLabel}{coreVersion ? ` ${coreVersion}` : ''}</span></div>
+        <div><span class="muted">核心</span><span>{coreLabel}</span></div>
         <div><span class="muted">Minecraft</span><span>{version}</span></div>
         <div>
           <span class="muted">Java</span>

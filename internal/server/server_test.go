@@ -84,8 +84,8 @@ func TestSetupAndServers(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("servers status=%d", res.StatusCode)
 	}
-	if !strings.Contains(string(body), `"survival"`) {
-		t.Fatalf("servers missing mock data: %s", body)
+	if !strings.Contains(string(body), `"servers"`) {
+		t.Fatalf("servers response malformed: %s", body)
 	}
 }
 

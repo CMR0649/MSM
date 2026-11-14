@@ -44,6 +44,7 @@ export interface Server {
   motd: string
   javaPath?: string
   javaVersion?: string
+  error?: string
 }
 
 export interface JavaRuntime {

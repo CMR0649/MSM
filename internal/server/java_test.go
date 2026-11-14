@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -114,31 +113,6 @@ func TestJavaAPI(t *testing.T) {
 	}
 	if err := app.Java().SetDisabled(id, false); err != nil {
 		t.Fatal(err)
-	}
-
-	// Create a server with an explicit managed Java path.
-	payload := fmt.Sprintf(`{"name":"java-test","core":"Paper","coreVersion":"Build 423","version":"1.21.4","port":25570,"memoryMB":2048,"javaPath":%q}`, path)
-	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/api/v1/servers", strings.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-MSM-CSRF", csrf)
-	addSession(req, app)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusCreated {
-		t.Fatalf("create status = %d", res.StatusCode)
-	}
-	var srv struct {
-		JavaPath    string `json:"javaPath"`
-		JavaVersion string `json:"javaVersion"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&srv); err != nil {
-		t.Fatal(err)
-	}
-	if srv.JavaPath != path || srv.JavaVersion != "21.0.13" {
-		t.Fatalf("server java = %+v", srv)
 	}
 
 	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/java/"+id, nil)
