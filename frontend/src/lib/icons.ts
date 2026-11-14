@@ -16,10 +16,14 @@ import {
   Dropbox,
   Edit,
   Error as ErrorIcon,
+  AfferentFour,
   Folder,
+  FolderOpen,
+  FileHash,
   FolderClose,
   Globe,
   Hamburger,
+  Harm,
   Hdd,
   History,
   Home,
@@ -63,6 +67,10 @@ const iconMap = {
   players: User,
   user: User,
   files: FolderClose,
+  afferentFour: AfferentFour,
+  folder: Folder,
+  folderOpen: FolderOpen,
+  fileHash: FileHash,
   worlds: World,
   backups: History,
   core: Server,
@@ -107,6 +115,7 @@ const iconMap = {
   sun: Sun,
   moon: Moon,
   qr: Scan,
+  harm: Harm,
 }
 
 export type IconName = keyof typeof iconMap

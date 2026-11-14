@@ -25,14 +25,16 @@ func Handler() http.Handler {
 			return
 		}
 		p := path.Clean("/" + r.URL.Path)
-		if p == "/" {
+		if p == "/" || p == "/index.html" {
 			serveIndex(w, r, sub)
 			return
 		}
 		name := strings.TrimPrefix(p, "/")
 		if st, err := fs.Stat(sub, name); err == nil && !st.IsDir() {
 			if strings.HasPrefix(p, "/assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=3600")
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 			}
 			fileServer.ServeHTTP(w, r)
 			return
@@ -56,6 +58,10 @@ func serveIndex(w http.ResponseWriter, r *http.Request, sub fs.FS) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.Header().Set("CDN-Cache-Control", "no-store")
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Expires", "0")
 	_, _ = w.Write(b)
 }

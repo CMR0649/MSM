@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount } from 'svelte'
   import type { ConsoleLine, MetricPoint, Server } from '$lib/api/types'
   import { api } from '$lib/api/client'
   import { app } from '$lib/stores/app.svelte'
@@ -13,20 +13,10 @@
   import StatusBadge from '$lib/components/StatusBadge.svelte'
   import Dialog from '$lib/components/Dialog.svelte'
   import MetricCard from '$lib/features/MetricCard.svelte'
-  import Chart from '$lib/features/Chart.svelte'
   import ConsoleView from '$lib/features/ConsoleView.svelte'
 
   let { server }: { server: Server } = $props()
 
-  const ranges = [
-    { id: '15m', label: '15 分' },
-    { id: '1h', label: '1 时' },
-    { id: '6h', label: '6 时' },
-    { id: '24h', label: '24 时' },
-    { id: '7d', label: '7 天' },
-  ]
-
-  let range = $state('1h')
   let points = $state<MetricPoint[]>([])
   let consoleLines = $state<ConsoleLine[]>([])
   let loading = $state(true)
@@ -42,13 +32,10 @@
     points.map((p) => (server.memoryLimitMB ? (p.memoryMB / server.memoryLimitMB) * 100 : 0)),
   )
   const playerSeries = $derived(points.map((p) => p.players))
-  const tpsSeries = $derived(points.map((p) => p.tps))
-  const last = $derived(points.length ? points[points.length - 1] : null)
-  const netIn = $derived(last?.netInKB ?? 0)
 
 
   onMount(() => {
-    void loadMetrics(range)
+    void loadMetrics()
     void loadConsole()
     const off = app.onEvent((event) => {
       if (event.serverId !== server.id) return
@@ -71,11 +58,11 @@
     }
   })
 
-  async function loadMetrics(nextRange: string) {
+  async function loadMetrics() {
     loading = true
     loadError = ''
     try {
-      const res = await api.metrics(server.id, nextRange)
+      const res = await api.metrics(server.id, '1h')
       points = res.points
     } catch (error) {
       loadError = errorMessage(error)
@@ -87,16 +74,10 @@
   async function loadConsole() {
     try {
       const res = await api.console(server.id, 40)
-      consoleLines = res.lines
+      consoleLines = res.lines ?? []
     } catch {
       /* console preview is optional */
     }
-  }
-
-  function setRange(next: string) {
-    if (next === range) return
-    range = next
-    untrack(() => void loadMetrics(next))
   }
 
   async function copyAddress() {
@@ -165,6 +146,12 @@
         <span class="caption">版本</span>
         <span>{server.version}</span>
       </div>
+      {#if server.javaVersion}
+        <div class="meta-item">
+          <span class="caption">Java</span>
+          <span>{server.javaVersion}</span>
+        </div>
+      {/if}
       <div class="meta-item">
         <span class="caption">运行时长</span>
         <span>{running ? formatUptime(server.uptimeSeconds) : '—'}</span>
@@ -179,7 +166,7 @@
   {#if loadError}
     <div class="error-bar">
       <span>指标加载失败：{loadError}</span>
-      <Button size="sm" onclick={() => loadMetrics(range)}>重试</Button>
+      <Button size="sm" onclick={loadMetrics}>重试</Button>
     </div>
   {/if}
 
@@ -211,86 +198,6 @@
       series={playerSeries}
       loading={loading}
     />
-    <MetricCard
-      label="TPS"
-      value={running ? server.tps.toFixed(2) : '—'}
-      unit={running ? 'TPS' : ''}
-      icon="speed"
-      colorVar={server.tps >= 19 ? '--success' : '--warning'}
-      series={tpsSeries}
-      loading={loading}
-    />
-    <MetricCard
-      label="网络"
-      value={running ? netIn.toFixed(0) : '—'}
-      unit={running ? 'KB/s' : ''}
-      icon="network"
-      colorVar="--info"
-      series={points.map((p) => p.netInKB)}
-      loading={loading}
-    />
-    <MetricCard
-      label="磁盘"
-      value="—"
-      icon="disk"
-      colorVar="--text-3"
-      series={[]}
-    />
-  </section>
-
-  <section class="charts">
-    <div class="chart-card card">
-      <div class="chart-head">
-        <div>
-          <h2>CPU 与内存</h2>
-          <div class="legend">
-            <span><i style:background="var(--info)"></i>CPU</span>
-            <span><i style:background="var(--accent)"></i>内存</span>
-          </div>
-        </div>
-        <div class="range">
-          {#each ranges as item (item.id)}
-            <button class:active={range === item.id} onclick={() => setRange(item.id)}>
-              {item.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-      <Chart
-        {times}
-        series={[
-          { label: 'CPU', data: cpuSeries, colorVar: '--info' },
-          { label: '内存', data: memSeries, colorVar: '--accent' },
-        ]}
-        {range}
-        height={210}
-        yFormat={(value) => `${value.toFixed(0)}%`}
-      />
-    </div>
-
-    <div class="chart-card card">
-      <div class="chart-head">
-        <div>
-          <h2>玩家与 TPS</h2>
-          <div class="legend">
-            <span><i style:background="var(--success)"></i>玩家</span>
-            <span><i style:background="var(--warning)"></i>TPS</span>
-          </div>
-        </div>
-        <span class="live" class:on={app.wsState === 'open'}>
-          <span class="dot"></span>{app.wsState === 'open' ? '实时' : '已断开'}
-        </span>
-      </div>
-      <Chart
-        {times}
-        series={[
-          { label: '玩家', data: playerSeries, colorVar: '--success' },
-          { label: 'TPS', data: tpsSeries, colorVar: '--warning' },
-        ]}
-        {range}
-        height={210}
-      />
-    </div>
   </section>
 
   <section class="console-card card">
@@ -314,8 +221,8 @@
 >
   <p class="dialog-text">
     {pendingAction === 'restart'
-      ? '确认重启后，MSM 会向服务器发送重启指令（界面阶段为模拟操作）。'
-      : '确认停止后，MSM 会向服务器发送停止指令（界面阶段为模拟操作）。'}
+      ? '确认后，MSM 会停止并重新启动服务器进程。'
+      : '确认后，MSM 会向服务器发送停止指令，等待进程退出。'}
   </p>
   {#snippet footer()}
     <Button variant="subtle" onclick={() => (confirmOpen = false)}>取消</Button>
@@ -380,15 +287,9 @@
   }
   .metrics {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
-  .charts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .chart-card,
   .console-card {
     padding: 14px 16px 10px;
     min-width: 0;
@@ -406,62 +307,7 @@
     font-size: 14px;
     font-weight: 500;
   }
-  .range {
-    display: inline-flex;
-    padding: 2px;
-    background: var(--surface-3);
-    border-radius: var(--radius);
-  }
-  .range button {
-    height: 24px;
-    padding: 0 8px;
-    font-size: 11.5px;
-    color: var(--text-2);
-    border-radius: 3px;
-  }
-  .range button.active {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: var(--shadow-1);
-  }
-  .legend {
-    display: flex;
-    gap: 12px;
-    margin-top: 5px;
-    font-size: 11px;
-    color: var(--text-3);
-  }
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .legend i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 2px;
-  }
-  .live {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: var(--text-3);
-  }
-  .live .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text-3);
-  }
-  .live.on {
-    color: var(--success);
-  }
-  .live.on .dot {
-    background: var(--success);
-  }
-  .console-card {
+    .console-card {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -489,9 +335,6 @@
     }
   }
   @media (max-width: 1024px) {
-    .charts {
-      grid-template-columns: 1fr;
-    }
     .dashboard {
       padding: 20px 18px 40px;
     }

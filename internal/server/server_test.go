@@ -84,12 +84,12 @@ func TestSetupAndServers(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("servers status=%d", res.StatusCode)
 	}
-	if !strings.Contains(string(body), `"survival"`) {
-		t.Fatalf("servers missing mock data: %s", body)
+	if !strings.Contains(string(body), `"servers"`) {
+		t.Fatalf("servers response malformed: %s", body)
 	}
 }
 
-func TestServersRequireAuth(t *testing.T) {
+func TestLoopbackIsLocalWithoutAuth(t *testing.T) {
 	cfg := config.Default()
 	path := filepath.Join(t.TempDir(), "config.json")
 	app := New(cfg, path, "web", "")
@@ -104,8 +104,25 @@ func TestServersRequireAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", res.StatusCode)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("loopback should be local, got %d", res.StatusCode)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/servers", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	if err := app.Auth().Require(req); err == nil {
+		t.Fatal("remote request should require authentication")
+	}
+	state := app.Auth().State(req)
+	if state.Local || state.Authenticated || !state.Required {
+		t.Fatalf("remote state = %+v", state)
+	}
+	localReq := httptest.NewRequest(http.MethodGet, "/api/v1/servers", nil)
+	localReq.RemoteAddr = "127.0.0.1:1234"
+	localReq.Host = "127.0.0.1"
+	localState := app.Auth().State(localReq)
+	if !localState.Local || !localState.Authenticated || localState.Required {
+		t.Fatalf("local state = %+v", localState)
 	}
 }
 
@@ -132,6 +149,7 @@ func TestOpenExternalDesktopOnly(t *testing.T) {
 	body := strings.NewReader(`{"url":"https://github.com/CMR0649/MSM"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/system/open", body)
 	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1"
 	rec := httptest.NewRecorder()
 	app.handleOpenExternal(rec, req)
 	if rec.Code != http.StatusOK {
@@ -143,6 +161,7 @@ func TestOpenExternalDesktopOnly(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/system/open", strings.NewReader(`{"url":"https://github.com/beemdevelopment/Aegis/releases"}`))
 	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1"
 	app.handleOpenExternal(rec, req)
 	if rec.Code != http.StatusOK || opened != "https://github.com/beemdevelopment/Aegis/releases" {
 		t.Fatalf("aegis status = %d, opened = %q", rec.Code, opened)
@@ -172,6 +191,7 @@ func TestSetupAllowsLoopbackWithoutSession(t *testing.T) {
 	app := New(config.Default(), filepath.Join(t.TempDir(), "config.json"), "desktop", "")
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"mode":"none"}`))
 	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1"
 	rec := httptest.NewRecorder()
 	app.handleSetup(rec, req)
 	if rec.Code != http.StatusOK {
@@ -301,6 +321,7 @@ func TestReinitializeAllowsLoopbackWithoutSession(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/web/reinitialize", strings.NewReader(`{}`))
 	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1"
 	rec := httptest.NewRecorder()
 	app.handleReinitialize(rec, req)
 	if rec.Code != http.StatusOK {
@@ -349,5 +370,27 @@ func TestReinitializeCreatesLocalSession(t *testing.T) {
 	res.Body.Close()
 	if !strings.Contains(string(body), `"local":true`) || !strings.Contains(string(body), `"needsSetup":true`) {
 		t.Fatalf("meta after reinit = %s", body)
+	}
+}
+
+func TestLoopbackCheckRejectsProxiedRemote(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:25580"
+	if !auth.IsLoopback(req) {
+		t.Fatal("local request should be loopback")
+	}
+	req.Host = "msm.example.com"
+	if auth.IsLoopback(req) {
+		t.Fatal("non-loopback Host should not be local")
+	}
+	req.Host = "127.0.0.1:25580"
+	req.Header.Set("X-Forwarded-For", "192.168.1.20")
+	if auth.IsLoopback(req) {
+		t.Fatal("forwarded remote client should not be local")
+	}
+	req.Header.Set("X-Forwarded-For", "127.0.0.1")
+	if !auth.IsLoopback(req) {
+		t.Fatal("forwarded loopback client should be local")
 	}
 }

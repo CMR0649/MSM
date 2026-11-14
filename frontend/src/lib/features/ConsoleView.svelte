@@ -37,7 +37,10 @@
 
 <div class="console" style:height>
   <div class="scroll" bind:this={box}>
-    {#each lines as line (line.t + line.text)}
+    {#if lines.length === 0}
+      <div class="empty">暂无日志</div>
+    {/if}
+    {#each lines as line, index (index)}
       <div class="line {line.level.toLowerCase()}">
         <span class="time">{formatClock(line.t)}</span>
         <span class="text">{line.text}</span>
@@ -71,6 +74,16 @@
     font-family: var(--font-mono);
     font-size: 12.5px;
     line-height: 1.65;
+  }
+  .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 120px;
+    color: #888;
+    font-family: var(--font-sans);
+    font-size: 13px;
   }
   .line {
     display: flex;

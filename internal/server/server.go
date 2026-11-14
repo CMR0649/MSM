@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/cores"
+	"github.com/CMR0649/MSM/internal/java"
 	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/web"
 )
@@ -25,6 +28,7 @@ type App struct {
 	cfg     *config.Config
 	cfgPath string
 	auth    *auth.Manager
+	java    *java.Manager
 	store   *mock.Store
 	hub     *hub
 	shell   string
@@ -37,6 +41,9 @@ type App struct {
 	webMu     sync.Mutex
 	webLn     net.Listener
 	webCancel context.CancelFunc
+
+	installMu sync.Mutex
+	installs  map[string]context.CancelFunc
 }
 
 func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
@@ -44,19 +51,32 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 		cfg:         cfg,
 		cfgPath:     cfgPath,
 		auth:        auth.NewManager(cfg, cfgPath),
-		store:       mock.NewStore(),
+		store:       mock.NewStore(filepath.Join(filepath.Dir(cfgPath), "servers")),
 		hub:         newHub(),
 		shell:       shell,
 		devURL:      devURL,
 		localTokens: make(map[string]time.Time),
+		installs:    make(map[string]context.CancelFunc),
 	}
+	if err := cores.SetProxy(cfg.Proxy); err != nil {
+		slog.Error("configure download proxy", "error", err)
+	}
+	if err := java.SetProxy(cfg.Proxy); err != nil {
+		slog.Error("configure java proxy", "error", err)
+	}
+	a.java = java.NewManager(cfg, cfgPath, filepath.Join(filepath.Dir(cfgPath), "java"))
+	a.java.SetOnProgress(func(progress java.DownloadProgress) {
+		a.hub.broadcast(mock.Event{Type: "java", Data: progress})
+	})
 	a.store.SetOnChange(func(ev mock.Event) {
 		a.hub.broadcast(ev)
 	})
 	return a
 }
 
+func (a *App) Shutdown()                             { a.store.Shutdown() }
 func (a *App) Auth() *auth.Manager                   { return a.auth }
+func (a *App) Java() *java.Manager                   { return a.java }
 func (a *App) Config() *config.Config                { return a.cfg }
 func (a *App) SetOpenExternal(fn func(string) error) { a.openExternal = fn }
 
@@ -76,12 +96,50 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/system/open", a.handleOpenExternal)
 	mux.HandleFunc("DELETE /api/v1/auth/sessions", a.require(a.handleClearSessions))
 
+	mux.HandleFunc("GET /api/v1/minecraft/versions", a.require(a.handleMinecraftVersions))
+	mux.HandleFunc("GET /api/v1/cores/versions", a.require(a.handleCoreVersions))
+	mux.HandleFunc("POST /api/v1/settings/download", a.require(a.handleDownloadSource))
+	mux.HandleFunc("POST /api/v1/settings/proxy", a.require(a.handleProxy))
+	mux.HandleFunc("GET /api/v1/java/runtimes", a.require(a.handleJavaRuntimes))
+	mux.HandleFunc("POST /api/v1/java/scan", a.require(a.handleJavaScan))
+	mux.HandleFunc("GET /api/v1/java/recommend", a.require(a.handleJavaRecommend))
+	mux.HandleFunc("POST /api/v1/java/download", a.require(a.handleJavaDownload))
+	mux.HandleFunc("GET /api/v1/java/jobs/{id}", a.require(a.handleJavaJob))
+	mux.HandleFunc("POST /api/v1/java/jobs/{id}/cancel", a.require(a.handleJavaCancel))
+	mux.HandleFunc("POST /api/v1/java/{id}/disabled", a.require(a.handleJavaDisabled))
+	mux.HandleFunc("DELETE /api/v1/java/{id}", a.require(a.handleJavaDelete))
+
 	mux.HandleFunc("GET /api/v1/servers", a.require(a.handleServers))
 	mux.HandleFunc("POST /api/v1/servers", a.require(a.handleCreateServer))
 	mux.HandleFunc("GET /api/v1/servers/{id}", a.require(a.handleServer))
 	mux.HandleFunc("GET /api/v1/servers/{id}/metrics", a.require(a.handleMetrics))
 	mux.HandleFunc("GET /api/v1/servers/{id}/console", a.require(a.handleConsole))
+	mux.HandleFunc("GET /api/v1/servers/{id}/settings", a.require(a.handleServerSettings))
+	mux.HandleFunc("GET /api/v1/servers/{id}/logs", a.require(a.handleLogs))
+	mux.HandleFunc("GET /api/v1/servers/{id}/players", a.require(a.handlePlayers))
+	mux.HandleFunc("POST /api/v1/servers/{id}/players/action", a.require(a.handlePlayerAction))
+	mux.HandleFunc("GET /api/v1/servers/{id}/files", a.require(a.handleFiles))
+	mux.HandleFunc("GET /api/v1/servers/{id}/files/download", a.require(a.handleDownloadFile))
+	mux.HandleFunc("DELETE /api/v1/servers/{id}", a.require(a.handleDeleteServer))
+	mux.HandleFunc("POST /api/v1/servers/{id}/open-folder", a.require(a.handleOpenFolder))
+	mux.HandleFunc("GET /api/v1/servers/{id}/export", a.require(a.handleExport))
+	mux.HandleFunc("POST /api/v1/servers/import", a.require(a.handleImportServer))
+	mux.HandleFunc("POST /api/v1/installs/{id}/cancel", a.require(a.handleCancelInstall))
+	mux.HandleFunc("GET /api/v1/servers/{id}/backups", a.require(a.handleBackups))
+	mux.HandleFunc("POST /api/v1/servers/{id}/backups", a.require(a.handleCreateBackup))
+	mux.HandleFunc("POST /api/v1/servers/{id}/backups/restore", a.require(a.handleRestoreBackup))
+	mux.HandleFunc("POST /api/v1/servers/{id}/files/create", a.require(a.handleCreatePath))
+	mux.HandleFunc("POST /api/v1/servers/{id}/files/upload", a.require(a.handleUploadFiles))
+	mux.HandleFunc("DELETE /api/v1/servers/{id}/files", a.require(a.handleDeleteFile))
+	mux.HandleFunc("GET /api/v1/servers/{id}/mods", a.require(a.handleMods))
+	mux.HandleFunc("POST /api/v1/servers/{id}/mods/upload", a.require(a.handleUploadMods))
+	mux.HandleFunc("POST /api/v1/servers/{id}/mods/toggle", a.require(a.handleToggleMod))
+	mux.HandleFunc("DELETE /api/v1/servers/{id}/mods", a.require(a.handleDeleteMod))
+	mux.HandleFunc("GET /api/v1/servers/{id}/world", a.require(a.handleWorld))
+	mux.HandleFunc("POST /api/v1/servers/{id}/world/rules", a.require(a.handleWorldRules))
+	mux.HandleFunc("POST /api/v1/servers/{id}/settings", a.require(a.handleUpdateServerSettings))
 	mux.HandleFunc("POST /api/v1/servers/{id}/power", a.require(a.handlePower))
+	mux.HandleFunc("POST /api/v1/servers/{id}/command", a.require(a.handleCommand))
 
 	mux.HandleFunc("GET /api/v1/ws", a.require(a.handleWS))
 
@@ -110,22 +168,6 @@ func (a *App) StartBackground(ctx context.Context) {
 					}
 					if p, ok := a.store.Current(srv.ID); ok {
 						a.hub.broadcast(mock.Event{Type: "metrics", ServerID: srv.ID, Data: p})
-					}
-				}
-			}
-		}
-	}()
-	go func() {
-		t := time.NewTicker(5 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				for _, srv := range a.store.List() {
-					if line, ok := a.store.NextConsole(srv.ID); ok {
-						a.hub.broadcast(mock.Event{Type: "console", ServerID: srv.ID, Data: line})
 					}
 				}
 			}
@@ -252,6 +294,9 @@ func (a *App) require(next http.HandlerFunc) http.HandlerFunc {
 
 func securityHeaders(next http.Handler, dev bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")

@@ -20,6 +20,7 @@
     { key: 'worlds', label: '世界', icon: 'worlds' },
     { key: 'backups', label: '备份', icon: 'backups' },
     { key: 'mods', label: '模组 / 插件', icon: 'mods' },
+    { key: 'settings', label: '服务器设置', icon: 'settings' },
   ]
 
   function go(key: string) {

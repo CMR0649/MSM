@@ -1,23 +1,30 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/config"
+	"github.com/CMR0649/MSM/internal/cores"
+	"github.com/CMR0649/MSM/internal/mock"
 	"github.com/CMR0649/MSM/internal/version"
 )
 
 type metaResponse struct {
-	Version string      `json:"version"`
-	Commit  string      `json:"commit"`
-	Shell   string      `json:"shell"`
-	Dev     bool        `json:"dev"`
-	Auth    auth.State  `json:"auth"`
-	Web     webSettings `json:"web"`
+	Version        string       `json:"version"`
+	Commit         string       `json:"commit"`
+	Shell          string       `json:"shell"`
+	Dev            bool         `json:"dev"`
+	Auth           auth.State   `json:"auth"`
+	Web            webSettings  `json:"web"`
+	DownloadSource string       `json:"downloadSource"`
+	Proxy          config.Proxy `json:"proxy"`
 }
 
 type webSettings struct {
@@ -38,6 +45,8 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 			Listen:  a.cfg.Web.Listen,
 			Port:    a.cfg.Web.Port,
 		},
+		DownloadSource: a.cfg.DownloadSource,
+		Proxy:          a.cfg.Proxy,
 	})
 }
 
@@ -46,7 +55,7 @@ func (a *App) handleAuthState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "远程访问只能在本地窗口修改")
 		return
 	}
@@ -70,6 +79,7 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	if listen == "" {
 		listen = "127.0.0.1"
 	}
+	previous := a.cfg.Web
 	a.cfg.Web.Enabled = req.Enabled
 	a.cfg.Web.Listen = listen
 	a.cfg.Web.Port = req.Port
@@ -80,6 +90,13 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	a.StopWeb()
 	if req.Enabled {
 		if err := a.StartWeb(); err != nil {
+			// Keep the persisted state in sync with the listener that actually
+			// exists, and restore the previous listener when possible.
+			a.cfg.Web = previous
+			_ = a.cfg.Save(a.cfgPath)
+			if previous.Enabled {
+				_ = a.StartWeb()
+			}
 			writeErr(w, http.StatusBadGateway, "listen_failed", err.Error())
 			return
 		}
@@ -88,7 +105,7 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleReinitialize(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口重新初始化")
 		return
 	}
@@ -160,14 +177,14 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "setup_failed", err.Error())
 		return
 	}
-	local := a.shell == "desktop" && auth.IsLoopback(r)
+	local := auth.IsLoopback(r)
 	sid := a.auth.CreateSession(local)
 	http.SetCookie(w, auth.SessionCookie(sid, r.TLS != nil))
 	writeJSON(w, http.StatusOK, a.auth.State(r))
 }
 
 func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "初始化只能在本地窗口完成")
 		return false
 	}
@@ -179,7 +196,7 @@ func (a *App) setupGuard(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
 		return
 	}
@@ -203,7 +220,7 @@ func (a *App) handleConfigure(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleTOTPBegin(w http.ResponseWriter, r *http.Request) {
-	if a.shell != "desktop" || !auth.IsLoopback(r) {
+	if !auth.IsLoopback(r) {
 		writeErr(w, http.StatusForbidden, "local_required", "只能在本地窗口修改验证方式")
 		return
 	}
@@ -243,16 +260,103 @@ func (a *App) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		Version     string `json:"version"`
 		Port        int    `json:"port"`
 		MemoryMB    int    `json:"memoryMB"`
+		JavaPath    string `json:"javaPath"`
+		AcceptEULA  bool   `json:"acceptEula"`
+		InstallID   string `json:"installId"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	srv, err := a.store.Create(req.Name, req.Core, req.CoreVersion, req.Version, req.Port, req.MemoryMB)
+	if !req.AcceptEULA {
+		writeErr(w, http.StatusBadRequest, "eula_required", "请先接受 Minecraft EULA")
+		return
+	}
+	if strings.TrimSpace(req.Version) == "" {
+		req.Version = "1.21.4"
+	}
+	javaPath := strings.TrimSpace(req.JavaPath)
+	javaVersion := ""
+	requiredMajor, mapErr := a.java.RequiredMajor(r.Context(), req.Version)
+	if mapErr != nil {
+		writeErr(w, http.StatusBadRequest, "java_version_unknown", mapErr.Error())
+		return
+	}
+	if javaPath != "" {
+		if _, err := a.java.List(r.Context()); err != nil {
+			writeErr(w, http.StatusInternalServerError, "java_scan_failed", err.Error())
+			return
+		}
+		rt, err := a.java.FindByPath(javaPath)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "java_not_found", "Java 运行时不存在")
+			return
+		}
+		if rt.Disabled {
+			writeErr(w, http.StatusBadRequest, "java_disabled", "Java 运行时已被禁用")
+			return
+		}
+		if rt.Major != requiredMajor {
+			writeErr(w, http.StatusBadRequest, "java_mismatch", "Java 版本与 Minecraft 版本不匹配")
+			return
+		}
+		javaVersion = rt.Version
+	} else {
+		rec, err := a.java.Recommend(r.Context(), req.Version)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "java_version_unknown", err.Error())
+			return
+		}
+		if rec.Runtime == nil {
+			writeErr(w, http.StatusBadRequest, "java_required", "请先下载或启用 Java "+strconv.Itoa(rec.RequiredMajor))
+			return
+		}
+		javaPath = rec.Runtime.Path
+		javaVersion = rec.Runtime.Version
+	}
+	installID := strings.TrimSpace(req.InstallID)
+	if installID == "" {
+		installID = fmt.Sprintf("install-%d", time.Now().UnixNano())
+	}
+	logLine := func(line string) {
+		a.hub.broadcast(mock.Event{Type: "install", Data: map[string]string{
+			"installId": installID,
+			"line":      line,
+		}})
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	a.installMu.Lock()
+	a.installs[installID] = cancel
+	a.installMu.Unlock()
+	defer func() {
+		a.installMu.Lock()
+		delete(a.installs, installID)
+		a.installMu.Unlock()
+	}()
+	srv, err := a.store.Create(ctx, mock.CreateRequest{
+		Name: req.Name, Core: req.Core, CoreVersion: req.CoreVersion, Version: req.Version,
+		Port: req.Port, MemoryMB: req.MemoryMB, JavaPath: javaPath, JavaVersion: javaVersion,
+		AcceptEULA: req.AcceptEULA, Source: cores.SourceFromString(a.cfg.DownloadSource),
+		Log: logLine,
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, srv)
+}
+
+func (a *App) handleCancelInstall(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	a.installMu.Lock()
+	cancel := a.installs[id]
+	a.installMu.Unlock()
+	if cancel == nil {
+		writeJSON(w, http.StatusOK, map[string]bool{"canceling": false})
+		return
+	}
+	cancel()
+	writeJSON(w, http.StatusOK, map[string]bool{"canceling": true})
 }
 
 func (a *App) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
@@ -292,6 +396,24 @@ func (a *App) handlePower(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, srv)
+}
+
+func (a *App) handleCommand(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Command string `json:"command"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Command) == "" {
+		writeErr(w, http.StatusBadRequest, "empty_command", "命令不能为空")
+		return
+	}
+	if err := a.store.Command(r.PathValue("id"), req.Command); err != nil {
+		writeErr(w, http.StatusConflict, "command_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (a *App) handleMetrics(w http.ResponseWriter, r *http.Request) {

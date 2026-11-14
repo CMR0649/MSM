@@ -4,6 +4,8 @@
   import { api } from '$lib/api/client'
   import { app } from '$lib/stores/app.svelte'
   import PageHeader from '$lib/components/PageHeader.svelte'
+  import { toast } from '$lib/stores/toast.svelte'
+  import { errorMessage } from '$lib/format'
   import Button from '$lib/components/Button.svelte'
   import ConsoleView from '$lib/features/ConsoleView.svelte'
 
@@ -21,11 +23,19 @@
     return off
   })
 
+  async function send(command: string) {
+    try {
+      await api.command(server.id, command)
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
   async function load() {
     loading = true
     try {
       const res = await api.console(server.id, 200)
-      lines = res.lines
+      lines = res.lines ?? []
     } finally {
       loading = false
     }
@@ -37,7 +47,11 @@
     <Button size="sm" variant="secondary" onclick={load} disabled={loading}>刷新</Button>
   </PageHeader>
   <div class="console-wrap">
-    <ConsoleView {lines} interactive height="100%" />
+    {#if loading}
+      <div class="console-loading">正在读取日志…</div>
+    {:else}
+      <ConsoleView {lines} interactive onsend={send} height="100%" />
+    {/if}
   </div>
 </div>
 
@@ -51,7 +65,19 @@
   }
   .console-wrap {
     flex: 1;
-    min-height: 0;
+    min-height: 200px;
+  }
+  .console-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 200px;
+    color: var(--text-3);
+    font-size: 13px;
+    background: #141414;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
   }
   @media (max-width: 760px) {
     .console-page {

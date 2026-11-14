@@ -72,9 +72,47 @@ func NewManager(cfg *config.Config, path string) *Manager {
 }
 
 func IsLoopback(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
+	if !isLoopbackHost(r.RemoteAddr) {
+		return false
+	}
+	// A reverse proxy or tunnel can connect from loopback while forwarding a
+	// remote client. Require the public Host and forwarded client address to
+	// also be loopback before treating the request as the local UI.
+	if host := requestHost(r.Host); host != "" && !isLoopbackName(host) {
+		return false
+	}
+	for _, header := range []string{"X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP"} {
+		value := strings.TrimSpace(r.Header.Get(header))
+		if value == "" {
+			continue
+		}
+		client := strings.TrimSpace(strings.Split(value, ",")[0])
+		if client != "" && !isLoopbackName(client) {
+			return false
+		}
+	}
+	return true
+}
+
+func requestHost(value string) string {
+	if host, _, err := net.SplitHostPort(value); err == nil {
+		return host
+	}
+	return strings.Trim(value, "[]")
+}
+
+func isLoopbackHost(value string) bool {
+	host := requestHost(value)
+	if host == "" {
+		return false
+	}
+	return isLoopbackName(host)
+}
+
+func isLoopbackName(host string) bool {
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" {
+		return true
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
@@ -84,12 +122,13 @@ func (m *Manager) State(r *http.Request) State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	mode := m.cfg.Auth.Mode
+	local := IsLoopback(r)
 	st := State{
 		Mode:         mode,
-		Required:     mode != config.ModeNone,
+		Required:     mode != config.ModeNone && !local,
 		NeedsSetup:   mode == config.ModeUnset,
-		SetupAllowed: mode == config.ModeUnset && IsLoopback(r),
-		Local:        m.isLocalLocked(r),
+		SetupAllowed: mode == config.ModeUnset && local,
+		Local:        local,
 	}
 	st.Authenticated = m.authLocked(r)
 	return st
@@ -145,8 +184,9 @@ func (m *Manager) sessionLocked(r *http.Request) (*session, bool) {
 }
 
 func (m *Manager) isLocalLocked(r *http.Request) bool {
-	s, ok := m.sessionLocked(r)
-	return ok && s.local && IsLoopback(r)
+	// Any request from the loopback interface is the local UI. This includes
+	// browsers opened on the same machine and avoids a login prompt there.
+	return IsLoopback(r)
 }
 
 func (m *Manager) IsLocal(r *http.Request) bool {

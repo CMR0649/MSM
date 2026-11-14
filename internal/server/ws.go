@@ -49,9 +49,10 @@ func (h *hub) broadcast(ev mock.Event) {
 }
 
 func (a *App) handleWS(w http.ResponseWriter, r *http.Request) {
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{"localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"},
-	})
+	// Leave OriginPatterns empty: coder/websocket then requires the Origin
+	// host to match the request Host, which works for both loopback and LAN
+	// Web UI while still rejecting cross-site connections.
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{})
 	if err != nil {
 		return
 	}

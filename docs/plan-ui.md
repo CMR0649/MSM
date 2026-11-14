@@ -2,7 +2,7 @@
 
 > 状态：待评审
 > 分支：`dev`
-> 范围：仅 UI 外壳、交互与 Web 访问入口；服务器下载/启动/Java 运行时等留到后续步骤
+> 范围：UI 外壳、交互、Web 访问入口、Java 运行时与服务器管理；文件/备份/模组等管理能力留到后续步骤
 > 更新：2026-11-13
 
 ## 1. 目标与边界
@@ -20,7 +20,7 @@ MSM（Minecraft Server Manager）是 Go 编写的 Minecraft Java 版服务器管
 
 本阶段非目标：
 
-- 不实现 Java 运行时下载、服务端核心下载、进程启停、RCON、文件读写、备份、模组管理。
+- 已实现 Java 运行时、服务端核心下载/安装、进程启停、控制台与实时指标；RCON、文件读写、备份、模组管理留到后续步骤。
 - 上述页面先做完整 UI 骨架与空状态，数据来自 mock，接口契约先定好。
 - 不做多用户、权限组；只做单管理员。
 
@@ -306,28 +306,40 @@ MSM/
 
 单列布局，最大宽度 840px，分组：
 
-1. 通用：语言、关闭行为、数据目录（只读）。
+1. 通用：语言、关闭行为、程序目录（只读）。
 2. 外观：主题（跟随系统/浅色/深色）、强调色、动效（正常/减少）。
-3. 远程访问（仅本地 UI）：启用 Web UI、监听地址、端口、TLS、当前状态，以及访问验证的初始化/重新初始化；Web UI 不显示该设置。
-4. 关于：版本号、GitHub、自由软件声明；许可单独一节，逐项展示软件名称并弹窗显示协议文本。
+3. 远程访问（仅本地回环访问）：启用 Web UI、监听地址、端口、TLS、当前状态，以及访问验证的初始化/重新初始化；远程 Web UI 不显示该设置。切换启用状态或修改监听后立即生效，无保存按钮。
+4. Java 管理：读取系统 Java、托管 Java 列表、启用/禁用、删除、下载 Zulu JDK、重新扫描。
+5. 关于：版本号、GitHub、自由软件声明；许可单独一节，逐项展示软件名称并弹窗显示协议文本。
 
 TLS 未启用且监听非回环时显示黄色警告；验证方式为「关闭」时显示红色警告并要求二次确认。
 
 ### 7.5 登录与初始化
 
-- Web UI 登录：居中卡片，宽度 400px；密码模式为密码框；TOTP 模式为 6 位数字输入；错误信息不区分「密码错」与「用户不存在」；限速。
-- 初始化与重新初始化只在本地窗口进行：第一次在本地设置中启用 Web UI 时弹出初始化弹窗；重新初始化也只在本地设置中提供。
+- Web UI 登录：仅非回环访问需要；居中卡片，宽度 400px；密码模式为密码框；TOTP 模式为 6 位数字输入；错误信息不区分「密码错」与「用户不存在」；限速。
+- 回环访问视为本地 UI，不要求登录，并拥有本地设置权限。
+- 初始化与重新初始化只在本地回环访问中进行：第一次在本地设置中启用 Web UI 时弹出初始化弹窗；重新初始化也只在本地设置中提供。
 - 无头 `--web` 首次运行由命令行交互提示完成初始化。
 - 选择：关闭验证 / 密码 / TOTP；密码二次确认；TOTP 二维码 + 密钥 + 验证码；关闭验证需要风险确认。
 
 ### 7.6 创建服务器（UI 骨架）
 
-- 右侧抽屉，三步（步骤不显示序号）：
+- 居中 Dialog，三步（步骤不显示序号）：
   1. 选择核心：Vanilla、Snapshot、Paper、Purpur、Fabric、Forge、NeoForge、Quilt、Spigot。
-  2. 选择 Minecraft 版本、对应核心版本（构建号 / Loader / Forge 等）、内存与端口。
-  3. 确认名称与目录。
+  2. 选择 Minecraft 版本、对应核心版本（构建号 / Loader / Forge 等）、内存与端口；显示自动匹配的 Java，缺失时提示下载/启用。
+  3. 确认名称、Java 与目录。
 - UI 阶段点击「创建」只走 mock 并插入列表；下载逻辑在后续步骤接入。
 - 表单校验与错误展示在 UI 阶段完成。
+
+### 7.7 Java 运行时
+
+- 便携目录：配置为可执行文件同目录的 `MSM.conf`，Java 根目录为同目录的 `java/`。
+- 托管布局：`java/J8`、`J16`、`J17`、`J21`、`J25`，解压后直接是 `bin/java`。
+- 下载：Azul Metadata API 选择标准 Zulu JDK（排除 FX/CRaC/musl），校验 SHA-256，流式进度，解压后原子安装。
+- 系统 Java：扫描 `JAVA_HOME`、`PATH` 与常见目录，读取 `java.version`/`java.vendor`/`os.arch`；去重。
+- 禁用：保留列表但自动选择跳过；系统 Java 可禁用不可删除；托管 Java 可删除，运行中的服务器使用的 Java 禁止删除。
+- 优先级：启用的托管 Java > 启用的系统 Java。
+- 版本映射：≤1.16.5→8，1.17/1.17.1→16，1.18–1.20.4→17，1.20.5–1.21.11→21，≥26.1→25；快照经 Mojang version manifest 的 `javaVersion.majorVersion` 解析。
 
 ## 8. API 草案
 
@@ -464,3 +476,30 @@ python3 scripts/fonts.py \
 4. 首版仅中文界面。
 5. 嵌入 Noto Regular/Medium/Bold 三个 GB18030 子集字重（约 31.4 MB）。
 6. 托盘、开机自启、单实例放到管理功能阶段。
+
+
+### 7.8 服务器管理（已接入）
+
+- 服务器数据持久化到程序目录的 `servers/servers.json`，实例目录为 `servers/<id>/`。
+- 新建服务器下载/安装核心，写入 EULA 与 `server.properties`，进程就绪后由用户启动。
+- 支持核心：
+  - Vanilla / Snapshot：Mojang version manifest + server jar。
+  - Paper：Fill v3 API。
+  - Purpur：Purpur API。
+  - Fabric：Fabric Meta server launcher。
+  - Quilt：Quilt Installer。
+  - Forge / NeoForge：官方 installer 的 `--installServer`。
+  - Spigot：官方 BuildTools 编译。
+- 启动参数按 Java 版本与内存配置生成；Forge/NeoForge 使用 `run.sh` / `run.bat` 与 `user_jvm_args.txt`。
+- 控制台通过进程 stdin/stdout 双向工作；日志按行推送到 WebSocket。
+- 指标读取 Linux `/proc` 的 CPU/内存，玩家数从日志解析；TPS 暂以 20 展示。
+- 退出 MSM 时向运行中的服务器发送 stop，超时后终止。
+
+
+### 7.9 设置、世界与版本源
+
+- 服务器设置页：以表单修改常用 `server.properties` 项与内存上限。
+- 世界页：从 `level.dat` 读取种子和游戏规则；停止服务器时可切换常用规则。
+- 创建服务器：Minecraft 版本、核心/加载器版本均由 API 获取，默认不选择；Java 版本匹配后显示。
+- 下载源：官方源 / BMCLAPI。BMCLAPI 覆盖 Minecraft、Fabric、Forge、NeoForge；Paper、Purpur、Spigot、Quilt 使用官方源。
+- 控制台：修复空日志/重复时间戳导致的渲染异常，空状态显示“暂无日志”。
