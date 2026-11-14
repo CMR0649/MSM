@@ -112,6 +112,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/servers/{id}/console", a.require(a.handleConsole))
 	mux.HandleFunc("GET /api/v1/servers/{id}/settings", a.require(a.handleServerSettings))
 	mux.HandleFunc("GET /api/v1/servers/{id}/logs", a.require(a.handleLogs))
+	mux.HandleFunc("GET /api/v1/servers/{id}/players", a.require(a.handlePlayers))
+	mux.HandleFunc("POST /api/v1/servers/{id}/players/action", a.require(a.handlePlayerAction))
 	mux.HandleFunc("GET /api/v1/servers/{id}/files", a.require(a.handleFiles))
 	mux.HandleFunc("GET /api/v1/servers/{id}/files/download", a.require(a.handleDownloadFile))
 	mux.HandleFunc("DELETE /api/v1/servers/{id}", a.require(a.handleDeleteServer))

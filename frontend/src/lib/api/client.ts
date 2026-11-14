@@ -6,6 +6,7 @@ import type {
   FileEntry,
   JavaList,
   ModEntry,
+  PlayerInfo,
   JavaRecommendation,
   Meta,
   MetricPoint,
@@ -174,6 +175,19 @@ export const api = {
     form.append('file', file)
     return upload<Server>('/servers/import', form)
   },
+  players: (id: string) =>
+    request<{ players: PlayerInfo[] }>('GET', `/servers/${encodeURIComponent(id)}/players`),
+  playerAction: (
+    id: string,
+    name: string,
+    action: 'op' | 'deop' | 'ban' | 'unban' | 'gamemode' | 'kill',
+    value = '',
+  ) =>
+    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/players/action`, {
+      name,
+      action,
+      value,
+    }),
   backups: (id: string) =>
     request<{ backups: BackupInfo[] }>('GET', `/servers/${encodeURIComponent(id)}/backups`),
   createBackup: (id: string) =>

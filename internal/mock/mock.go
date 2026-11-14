@@ -110,6 +110,7 @@ type Store struct {
 	procs     map[string]*process
 	lines     map[string][]ConsoleLine
 	history   map[string][]Point
+	online    map[string]map[string]bool
 	onChange  func(Event)
 }
 
@@ -121,6 +122,7 @@ func NewStore(root string) *Store {
 		procs:     make(map[string]*process),
 		lines:     make(map[string][]ConsoleLine),
 		history:   make(map[string][]Point),
+		online:    make(map[string]map[string]bool),
 	}
 	_ = os.MkdirAll(root, 0o755)
 	s.load()
@@ -356,6 +358,8 @@ func (s *Store) start(id string) error {
 	}
 	p := &process{cmd: cmd, stdin: stdin, started: time.Now(), done: make(chan struct{})}
 	s.procs[id] = p
+	s.online[id] = make(map[string]bool)
+	srv.PlayersOnline = 0
 	srv.Status = StatusStarting
 	srv.Error = ""
 	s.saveLocked()
@@ -464,12 +468,17 @@ func (s *Store) handleLine(id, raw string) {
 		} else if strings.Contains(text, "Stopping server") {
 			srv.Status = StatusStopping
 		} else if strings.Contains(text, "joined the game") {
-			if srv.PlayersOnline < srv.PlayersMax {
-				srv.PlayersOnline++
+			if name := playerEventName(text, " joined the game"); name != "" {
+				if s.online[id] == nil {
+					s.online[id] = make(map[string]bool)
+				}
+				s.online[id][name] = true
+				srv.PlayersOnline = len(s.online[id])
 			}
 		} else if strings.Contains(text, "left the game") {
-			if srv.PlayersOnline > 0 {
-				srv.PlayersOnline--
+			if name := playerEventName(text, " left the game"); name != "" {
+				delete(s.online[id], name)
+				srv.PlayersOnline = len(s.online[id])
 			}
 		}
 		statusChanged = srv.Status != oldStatus
@@ -479,6 +488,18 @@ func (s *Store) handleLine(id, raw string) {
 	if statusChanged {
 		s.emit(Event{Type: "status", ServerID: id, Data: s.status(id)})
 	}
+}
+
+func playerEventName(text, suffix string) string {
+	idx := strings.Index(text, suffix)
+	if idx <= 0 {
+		return ""
+	}
+	name := strings.TrimSpace(text[:idx])
+	if playerNamePattern.MatchString(name) {
+		return name
+	}
+	return ""
 }
 
 func (s *Store) status(id string) string {
@@ -511,6 +532,7 @@ func (s *Store) wait(id string, p *process) {
 		srv.CPU = 0
 		srv.MemoryUsedMB = 0
 		srv.PlayersOnline = 0
+		delete(s.online, id)
 		srv.TPS = 0
 		srv.UptimeSeconds = 0
 		s.saveLocked()

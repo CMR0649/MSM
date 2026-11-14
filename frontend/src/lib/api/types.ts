@@ -96,6 +96,14 @@ export interface ServerSettings {
   memoryMB: number
 }
 
+export interface PlayerInfo {
+  name: string
+  uuid?: string
+  online: boolean
+  op: boolean
+  banned: boolean
+}
+
 export interface BackupInfo {
   name: string
   size: number

@@ -103,7 +103,7 @@
           }}
         />
         <Button variant="secondary" size="sm" onclick={() => importInput?.click()} disabled={importing}>
-          {#if importing}<Spinner size={13} />{:else}<Icon name="upload" size={14} />{/if}
+          {#if importing}<Spinner size={13} />{:else}<Icon name="afferentFour" size={14} />{/if}
           导入服务器
         </Button>
         <span class="count">{app.servers.length} 个服务器</span>
@@ -138,7 +138,7 @@
               新建服务器
             </Button>
             <Button variant="secondary" onclick={() => importInput?.click()}>
-              <Icon name="upload" size={16} />
+              <Icon name="afferentFour" size={16} />
               导入服务器
             </Button>
           </div>
