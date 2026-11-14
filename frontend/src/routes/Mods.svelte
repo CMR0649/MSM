@@ -18,43 +18,12 @@
   let loading = $state(true)
   let uploading = $state(false)
   let error = $state('')
-  let dragActive = $state(false)
   let input: HTMLInputElement | null = $state(null)
   let deleteTarget = $state<ModEntry | null>(null)
   let deleteOpen = $state(false)
   let deleting = $state(false)
 
-  onMount(() => {
-    void load()
-    const nativeOff = app.onEvent((event) => {
-      if (event.type !== 'files-dropped') return
-      const data = event.data as { files?: string[]; target?: string }
-      if (!data || data.target !== 'mods-drop-target' || !data.files?.length) return
-      void importPaths(data.files)
-    })
-    const over = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return
-      event.preventDefault()
-      dragActive = true
-    }
-    const leave = (event: DragEvent) => {
-      if (!event.relatedTarget) dragActive = false
-    }
-    const drop = (event: DragEvent) => {
-      event.preventDefault()
-      dragActive = false
-      if (event.dataTransfer?.files?.length) void upload([...event.dataTransfer.files])
-    }
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
-    return () => {
-      nativeOff()
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
-    }
-  })
+  onMount(() => void load())
 
   async function load() {
     loading = true
@@ -71,6 +40,14 @@
 
   function pick() {
     input?.click()
+  }
+
+  async function openFolder() {
+    try {
+      await api.openFolder(server.id, 'mods')
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
   }
 
   async function upload(files: File[]) {
@@ -92,19 +69,6 @@
     }
   }
 
-  async function importPaths(files: string[]) {
-    uploading = true
-    error = ''
-    try {
-      const res = await api.importMods(server.id, files)
-      await load()
-      toast.success(`已添加 ${res.imported} 个模组`)
-    } catch (err) {
-      error = errorMessage(err)
-    } finally {
-      uploading = false
-    }
-  }
 
   async function toggle(mod: ModEntry) {
     try {
@@ -132,15 +96,13 @@
   }
 </script>
 
-<div
-  class="mods-page"
-  id="mods-drop-target"
-  data-file-drop-target="mods"
-  role="region"
-  aria-label="模组列表"
-  class:drag-active={dragActive}
->
+<div class="mods-page">
   <PageHeader title="模组 / 插件">
+    {#if app.meta?.auth.local}
+      <Button variant="secondary" size="sm" onclick={openFolder}>
+        <Icon name="folderOpen" size={15} /> 在文件夹中查看
+      </Button>
+    {/if}
     <Button variant="primary" size="sm" onclick={pick} disabled={uploading}>
       {#if uploading}<Spinner size={13} />{:else}<Icon name="plus" size={15} />{/if}
       添加模组
@@ -160,14 +122,7 @@
     }}
   />
 
-  {#if dragActive}
-    <div class="drop-overlay">
-      <div class="drop-card">
-        <Icon name="upload" size={26} />
-        <span>松开以添加 .jar 模组</span>
-      </div>
-    </div>
-  {/if}
+
 
   {#if error}
     <div class="error">{error}</div>
@@ -283,34 +238,6 @@
     border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
     border-radius: var(--radius);
     font-size: 12.5px;
-  }
-  :global(.file-drop-target-active) {
-    outline: 2px dashed var(--accent);
-    outline-offset: -2px;
-  }
-  .drop-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--surface) 80%, transparent);
-    border: 2px dashed var(--accent);
-    border-radius: var(--radius);
-    pointer-events: none;
-  }
-  .drop-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 18px 22px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-2);
-    color: var(--text);
-    font-size: 14px;
   }
   .dialog-text {
     margin: 0;

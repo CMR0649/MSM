@@ -122,7 +122,6 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/servers/{id}/files", a.require(a.handleDeleteFile))
 	mux.HandleFunc("GET /api/v1/servers/{id}/mods", a.require(a.handleMods))
 	mux.HandleFunc("POST /api/v1/servers/{id}/mods/upload", a.require(a.handleUploadMods))
-	mux.HandleFunc("POST /api/v1/servers/{id}/mods/import", a.require(a.handleImportMods))
 	mux.HandleFunc("POST /api/v1/servers/{id}/mods/toggle", a.require(a.handleToggleMod))
 	mux.HandleFunc("DELETE /api/v1/servers/{id}/mods", a.require(a.handleDeleteMod))
 	mux.HandleFunc("GET /api/v1/servers/{id}/world", a.require(a.handleWorld))

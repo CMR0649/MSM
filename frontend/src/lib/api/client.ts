@@ -161,8 +161,6 @@ export const api = {
     for (const file of files) form.append('files', file)
     return upload<{ uploaded: number }>(`/servers/${encodeURIComponent(id)}/mods/upload`, form)
   },
-  importMods: (id: string, files: string[]) =>
-    request<{ imported: number }>('POST', `/servers/${encodeURIComponent(id)}/mods/import`, { files }),
   toggleMod: (id: string, file: string) =>
     request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/mods/toggle`, { file }),
   deleteMod: (id: string, file: string) =>
@@ -172,8 +170,12 @@ export const api = {
     ),
   deleteServer: (id: string) =>
     request<{ deleted: boolean }>('DELETE', `/servers/${encodeURIComponent(id)}`),
-  openFolder: (id: string) =>
-    request<{ ok: boolean }>('POST', `/servers/${encodeURIComponent(id)}/open-folder`, {}),
+  openFolder: (id: string, path = '') =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/servers/${encodeURIComponent(id)}/open-folder?path=${encodeURIComponent(path)}`,
+      {},
+    ),
   world: (id: string) =>
     request<WorldInfo>('GET', `/servers/${encodeURIComponent(id)}/world`),
   updateWorldRules: (id: string, rules: Record<string, boolean>) =>

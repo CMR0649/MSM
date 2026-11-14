@@ -12,6 +12,7 @@
   import Dialog from '$lib/components/Dialog.svelte'
   import TextField from '$lib/components/TextField.svelte'
   import { toast } from '$lib/stores/toast.svelte'
+  import { app } from '$lib/stores/app.svelte'
 
   let { server }: { server: Server } = $props()
   let path = $state('')
@@ -94,6 +95,14 @@
     }
   }
 
+  async function openFolder() {
+    try {
+      await api.openFolder(server.id, path)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
   function open(entry: FileEntry) {
     if (entry.dir) void load(entry.path)
     else download(entry)
@@ -117,6 +126,11 @@
 
 <div class="files-page">
   <PageHeader title="文件">
+    {#if app.meta?.auth.local}
+      <Button variant="secondary" size="sm" onclick={openFolder}>
+        <Icon name="folderOpen" size={14} /> 在文件夹中查看
+      </Button>
+    {/if}
     <Button variant="secondary" size="sm" onclick={() => { createDir = false; createName = ''; createOpen = true }}>
       <Icon name="plus" size={14} /> 新建文件
     </Button>

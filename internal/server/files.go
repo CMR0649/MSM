@@ -72,6 +72,18 @@ func (a *App) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
+	if rel := r.URL.Query().Get("path"); rel != "" {
+		dir, err = a.store.FilePath(r.PathValue("id"), rel)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid_path", err.Error())
+			return
+		}
+		info, statErr := os.Stat(dir)
+		if statErr != nil || !info.IsDir() {
+			writeErr(w, http.StatusNotFound, "not_found", "文件夹不存在")
+			return
+		}
+	}
 	if err := openFolder(dir); err != nil {
 		writeErr(w, http.StatusInternalServerError, "open_failed", err.Error())
 		return
@@ -263,23 +275,4 @@ func (a *App) handleDeleteMod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (a *App) handleImportMods(w http.ResponseWriter, r *http.Request) {
-	if !auth.IsLoopback(r) {
-		writeErr(w, http.StatusNotFound, "not_available", "仅本地可用")
-		return
-	}
-	var req struct {
-		Files []string `json:"files"`
-	}
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	count, err := a.store.ImportMods(r.PathValue("id"), req.Files)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "import_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"imported": count})
 }
