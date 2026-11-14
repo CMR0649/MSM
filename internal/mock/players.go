@@ -147,7 +147,10 @@ func (s *Store) PlayerAction(id, name, action, value string) error {
 	dir := filepath.Join(s.root, srv.ID)
 	s.mu.Unlock()
 
-	if running && online {
+	if running {
+		if !online && (action == "gamemode" || action == "kill") {
+			return fmt.Errorf("玩家不在线")
+		}
 		var command string
 		switch action {
 		case "op":
@@ -168,7 +171,21 @@ func (s *Store) PlayerAction(id, name, action, value string) error {
 		default:
 			return fmt.Errorf("未知操作")
 		}
-		return s.Command(id, command)
+		if err := s.Command(id, command); err != nil {
+			return err
+		}
+		// Vanilla/Paper can apply op/deop/ban/pardon to offline players too.
+		// Keep the JSON files in sync as a fallback; gamemode/kill only apply
+		// while the player is online.
+		if online {
+			return nil
+		}
+		switch action {
+		case "op", "deop", "ban", "unban":
+			// Continue to the file update below.
+		default:
+			return nil
+		}
 	}
 
 	uuid := playerUUID(dir, name)
