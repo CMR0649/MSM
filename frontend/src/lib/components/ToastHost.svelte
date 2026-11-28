@@ -4,6 +4,30 @@
   import { toast } from '$lib/stores/toast.svelte'
   import type { ToastKind } from '$lib/stores/toast.svelte'
 
+  let host = $state<HTMLDivElement | null>(null)
+
+  $effect(() => {
+    const count = toast.items.length
+    if (!host) return
+    let isOpen = false
+    try {
+      isOpen = host.matches(':popover-open')
+    } catch {
+      /* popover unsupported */
+    }
+    if (count === 0) {
+      if (isOpen) host.hidePopover()
+      return
+    }
+    // Re-opening raises the popover to the top layer above any open dialog.
+    if (isOpen) host.hidePopover()
+    try {
+      host.showPopover()
+    } catch {
+      /* popover unsupported */
+    }
+  })
+
   const icons: Record<ToastKind, 'info' | 'check' | 'warning' | 'error'> = {
     info: 'info',
     success: 'check',
@@ -12,7 +36,7 @@
   }
 </script>
 
-<div class="host" aria-live="polite" aria-atomic="false">
+<div bind:this={host} class="host" popover="manual" aria-live="polite" aria-atomic="false">
   {#each toast.items as item (item.id)}
     <div class="toast {item.kind}" transition:fly={{ y: 12, duration: 160 }}>
       <span class="icon"><Icon name={icons[item.kind]} size={16} /></span>
@@ -27,14 +51,20 @@
 <style>
   .host {
     position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 80;
+    inset: auto 16px 16px auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
     display: flex;
     flex-direction: column;
     gap: 8px;
     max-width: min(360px, calc(100vw - 32px));
     pointer-events: none;
+  }
+  .host:not(:popover-open) {
+    display: none;
   }
   .toast {
     display: flex;

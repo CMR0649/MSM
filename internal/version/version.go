@@ -2,7 +2,7 @@ package version
 
 // These values are overridden at build time via -ldflags.
 var (
-	Version   = "build 261114 (仅供内部测试)"
+	Version   = "dev"
 	Commit    = "unknown"
 	BuildTime = "unknown"
 )

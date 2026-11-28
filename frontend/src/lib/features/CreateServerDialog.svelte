@@ -63,6 +63,7 @@
   let installLines = $state<string[]>([])
   let installDone = $state(false)
   let installError = $state('')
+  let installLog = $state<HTMLPreElement | null>(null)
   let installController: AbortController | null = null
   let installCanceled = false
   let javaToken = 0
@@ -81,6 +82,14 @@
       installLines = [...installLines, data.line].slice(-500)
     }),
   )
+
+  $effect(() => {
+    void installLines
+    if (!installLog) return
+    requestAnimationFrame(() => {
+      if (installLog) installLog.scrollTop = installLog.scrollHeight
+    })
+  })
 
   $effect(() => {
     if (!open) return
@@ -404,7 +413,7 @@
           正在安装服务器…
         {/if}
       </div>
-      <pre class="install-log">{installLines.join('\n') || '等待安装输出…'}</pre>
+      <pre bind:this={installLog} class="install-log">{installLines.join('\n') || '等待安装输出…'}</pre>
       {#if installError}<div class="error"><Icon name="error" size={15} />{installError}</div>{/if}
     </div>
   {/if}

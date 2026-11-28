@@ -64,7 +64,7 @@ export interface JavaRuntime {
   arch: string
   path: string
   home: string
-  source: 'managed' | 'system'
+  source: 'managed' | 'system' | 'manual'
   managed: boolean
   disabled: boolean
 }

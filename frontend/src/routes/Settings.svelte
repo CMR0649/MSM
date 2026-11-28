@@ -39,19 +39,16 @@
   ]
 
   let downloadSource = $state<'official' | 'bmcl'>(app.meta?.downloadSource ?? 'official')
-  let updatingSource = $state(false)
   let proxyEnabled = $state(app.meta?.proxy?.enabled ?? false)
   let proxyType = $state<'http' | 'socks5'>((app.meta?.proxy?.type as 'http' | 'socks5') ?? 'http')
   let proxyHost = $state(app.meta?.proxy?.host ?? '')
   let proxyPort = $state(String(app.meta?.proxy?.port || 80))
-  let savingProxy = $state(false)
-  let proxyError = $state('')
   let webEnabled = $state(app.meta?.web.enabled ?? false)
-  let listen = $state(app.meta?.web.listen ?? '127.0.0.1')
+  let listen = $state(app.meta?.web.listen ?? '0.0.0.0')
   let port = $state(String(app.meta?.web.port ?? 25580))
-  let applyingWeb = $state(false)
-  let pendingEnable = $state(false)
-  let webError = $state('')
+  let applying = $state(false)
+  let applyError = $state('')
+  let pendingApply = $state(false)
 
   let setupOpen = $state(false)
   let reinitOpen = $state(false)
@@ -72,97 +69,62 @@
     return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]'
   }
 
-  async function setDownloadSource(source: 'official' | 'bmcl') {
-    if (source === downloadSource || updatingSource) return
-    updatingSource = true
-    try {
-      await api.updateDownloadSource(source)
-      downloadSource = source
-      if (app.meta) app.meta.downloadSource = source
-      toast.success('下载源已更新')
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      updatingSource = false
-    }
-  }
-
-  async function saveProxy() {
-    proxyError = ''
-    const port = Number(proxyPort)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      proxyError = '端口需要在 1–65535 之间'
-      return
-    }
-    if (proxyEnabled && !proxyHost.trim()) {
-      proxyError = '代理服务器不能为空'
-      return
-    }
-    savingProxy = true
-    try {
-      const res = await api.updateProxy({
-        enabled: proxyEnabled,
-        type: proxyType,
-        host: proxyHost.trim(),
-        port,
-      })
-      if (app.meta) app.meta.proxy = res.proxy
-      toast.success('代理设置已保存，立即生效')
-    } catch (error) {
-      proxyError = errorMessage(error)
-    } finally {
-      savingProxy = false
-    }
-  }
-
-  function onWebToggle(value: boolean) {
-    if (!localUI) {
-      webEnabled = app.meta?.web.enabled ?? false
-      return
-    }
-    if (value && currentMode === '') {
-      webEnabled = false
-      pendingEnable = true
-      setupOpen = true
-      return
-    }
-    pendingEnable = false
-    webEnabled = value
-    void applyWeb(value, true)
-  }
-
-  async function applyWeb(enabled = webEnabled, notify = false) {
-    if (!localUI || applyingWeb) return
-    webError = ''
-    const previous = app.meta?.web.enabled ?? false
+  async function applySettings(fromSetup = false) {
+    if (applying) return
+    applyError = ''
     const parsedPort = Number(port)
     const portValid = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
     const listenValue = listen.trim()
-    if (enabled && (!portValid || !listenValue)) {
-      webError = !portValid ? '端口需要在 1–65535 之间' : '请填写监听地址'
-      webEnabled = previous
+    if (localUI && webEnabled && (!portValid || !listenValue)) {
+      applyError = !portValid ? '端口需要在 1–65535 之间' : '请填写监听地址'
+      return
+    }
+    const proxyPortNumber = Number(proxyPort) || 80
+    if (proxyEnabled) {
+      if (!Number.isInteger(proxyPortNumber) || proxyPortNumber < 1 || proxyPortNumber > 65535) {
+        applyError = '代理端口需要在 1–65535 之间'
+        return
+      }
+      if (!proxyHost.trim()) {
+        applyError = '代理服务器不能为空'
+        return
+      }
+    }
+    if (localUI && webEnabled && currentMode === '') {
+      if (!fromSetup) {
+        pendingApply = true
+        setupOpen = true
+        return
+      }
+      applyError = '请先完成初始化'
       return
     }
     const portNumber = portValid ? parsedPort : (app.meta?.web.port ?? 25580)
-    const listenToUse = listenValue || (app.meta?.web.listen ?? '127.0.0.1')
-    applyingWeb = true
+    const listenToUse = listenValue || (app.meta?.web.listen ?? '0.0.0.0')
+    applying = true
     try {
-      await api.updateWeb({ enabled, listen: listenToUse, port: portNumber })
-      if (app.meta) {
-        app.meta.web = { enabled, listen: listenToUse, port: portNumber }
+      await api.updateDownloadSource(downloadSource)
+      const proxy = await api.updateProxy({
+        enabled: proxyEnabled,
+        type: proxyType,
+        host: proxyHost.trim(),
+        port: proxyPortNumber,
+      })
+      if (localUI) {
+        await api.updateWeb({ enabled: webEnabled, listen: listenToUse, port: portNumber })
+        if (app.meta) app.meta.web = { enabled: webEnabled, listen: listenToUse, port: portNumber }
       }
-      if (notify) toast.success(enabled ? 'Web UI 已启用' : 'Web UI 已关闭')
+      if (app.meta) {
+        app.meta.downloadSource = downloadSource
+        app.meta.proxy = proxy.proxy
+      }
+      pendingApply = false
+      toast.success('设置已应用')
     } catch (error) {
-      webError = errorMessage(error)
-      webEnabled = previous
+      applyError = errorMessage(error)
     } finally {
-      applyingWeb = false
+      applying = false
     }
-  }
-
-  function applyWebFields() {
-    if (!localUI) return
-    void applyWeb(webEnabled, false)
   }
 
   function beginSetup() {
@@ -186,11 +148,11 @@
 
   async function onSetupComplete() {
     await app.refreshMeta()
-    toast.success('初始化完成')
-    if (pendingEnable) {
-      pendingEnable = false
-      webEnabled = true
-      await applyWeb(true, true)
+    if (pendingApply) {
+      pendingApply = false
+      await applySettings(true)
+    } else {
+      toast.success('初始化完成')
     }
   }
 
@@ -222,15 +184,19 @@
       <IconButton name="arrowLeft" label="返回主页" onclick={() => navigate('/')} />
       <Brand />
     </div>
-    <IconButton
-      name={theme.resolved === 'dark' ? 'sun' : 'moon'}
-      label={theme.resolved === 'dark' ? '切换到浅色' : '切换到深色'}
-      onclick={() => theme.setMode(theme.resolved === 'dark' ? 'light' : 'dark')}
-    />
+    <div class="top-actions">
+      <Button variant="primary" size="sm" loading={applying} onclick={() => applySettings()}>应用</Button>
+      <IconButton
+        name={theme.resolved === 'dark' ? 'sun' : 'moon'}
+        label={theme.resolved === 'dark' ? '切换到浅色' : '切换到深色'}
+        onclick={() => theme.setMode(theme.resolved === 'dark' ? 'light' : 'dark')}
+      />
+    </div>
   </header>
 
   <main>
     <h1>设置</h1>
+    {#if applyError}<div class="error">{applyError}</div>{/if}
 
     <section class="card section">
       <div class="section-head"><h2>外观</h2></div>
@@ -270,15 +236,15 @@
         <div class="segmented">
           <button
             class:active={downloadSource === 'official'}
-            disabled={updatingSource}
-            onclick={() => setDownloadSource('official')}
+            disabled={applying}
+            onclick={() => (downloadSource = 'official')}
           >
             官方源
           </button>
           <button
             class:active={downloadSource === 'bmcl'}
-            disabled={updatingSource}
-            onclick={() => setDownloadSource('bmcl')}
+            disabled={applying}
+            onclick={() => (downloadSource = 'bmcl')}
           >
             BMCLAPI
           </button>
@@ -288,32 +254,27 @@
 
     <section class="card section">
       <div class="section-head"><h2>代理</h2></div>
-      <Toggle
-        label="为下载任务启用代理"
-        bind:checked={proxyEnabled}
-        onchange={saveProxy}
-      />
+      <Toggle label="为下载任务启用代理" bind:checked={proxyEnabled} />
       <div class="row">
         <span class="row-label">代理类型</span>
         <div class="segmented">
-          <button class:active={proxyType === 'http'} onclick={() => { proxyType = 'http'; saveProxy() }}>HTTP</button>
-          <button class:active={proxyType === 'socks5'} onclick={() => { proxyType = 'socks5'; saveProxy() }}>SOCKS5</button>
+          <button class:active={proxyType === 'http'} onclick={() => (proxyType = 'http')}>HTTP</button>
+          <button class:active={proxyType === 'socks5'} onclick={() => (proxyType = 'socks5')}>SOCKS5</button>
         </div>
       </div>
       <div class="form-row">
-        <TextField label="服务器" bind:value={proxyHost} onchange={saveProxy} />
-        <TextField label="端口" bind:value={proxyPort} inputmode="numeric" onchange={saveProxy} />
+        <TextField label="服务器" bind:value={proxyHost} />
+        <TextField label="端口" bind:value={proxyPort} inputmode="numeric" />
       </div>
-      {#if proxyError}<div class="error">{proxyError}</div>{/if}
     </section>
 
     {#if localUI}
     <section class="card section">
       <div class="section-head"><h2>远程访问</h2></div>
-      <Toggle label="启用 Web UI" bind:checked={webEnabled} disabled={applyingWeb} onchange={onWebToggle} />
+      <Toggle label="启用 Web UI" bind:checked={webEnabled} disabled={applying} />
       <div class="form-row">
-        <TextField label="监听地址" bind:value={listen} disabled={applyingWeb} onchange={applyWebFields} />
-        <TextField label="端口" bind:value={port} inputmode="numeric" disabled={applyingWeb} onchange={applyWebFields} />
+        <TextField label="监听地址" bind:value={listen} disabled={applying} />
+        <TextField label="端口" bind:value={port} inputmode="numeric" disabled={applying} />
       </div>
       {#if localUI && (webEnabled || currentMode !== '')}
         <div class="row auth-row">
@@ -330,7 +291,6 @@
           当前监听非回环地址且未启用验证，局域网内任何人都能控制服务器。
         </div>
       {/if}
-      {#if webError}<div class="error">{webError}</div>{/if}
     </section>
     {/if}
 
@@ -378,13 +338,18 @@
   {/snippet}
 </Dialog>
 
-<SetupDialog bind:open={setupOpen} oncomplete={onSetupComplete} />
+<SetupDialog bind:open={setupOpen} oncomplete={onSetupComplete} oncancel={() => (pendingApply = false)} />
 
 <style>
   .settings-page {
     height: 100%;
     overflow: auto;
     background: var(--bg);
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .top {
     display: flex;

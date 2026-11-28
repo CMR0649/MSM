@@ -17,6 +17,7 @@
   let downloadOpen = $state(false)
   let deleteOpen = $state(false)
   let deleteTarget = $state<JavaRuntime | null>(null)
+  let adding = $state(false)
 
   onMount(() => {
     void load()
@@ -41,6 +42,21 @@
       error = errorMessage(err)
     } finally {
       loading = false
+    }
+  }
+
+  async function addManual() {
+    adding = true
+    try {
+      const res = await api.pickJava()
+      if (!res.canceled) {
+        await load()
+        toast.success('Java 已添加')
+      }
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      adding = false
     }
   }
 
@@ -70,8 +86,11 @@
   <div class="section-head">
     <h2>Java 管理</h2>
     <div class="head-actions">
+      {#if app.meta?.shell === 'desktop'}
+        <IconButton name="plus" label="手动添加 Java" onclick={addManual} disabled={adding} />
+      {/if}
       <IconButton name="download" label="下载 Java" onclick={() => (downloadOpen = true)} />
-      <IconButton name="restart" label="重新扫描" onclick={() => load(true)} />
+      <IconButton name="refresh" label="重新扫描" onclick={() => load(true)} />
     </div>
   </div>
 
@@ -87,7 +106,7 @@
             <span class="java-name">{rt.kind} {rt.version}</span>
             <span class="tag">Java {rt.major}{rt.lts ? ' (LTS)' : ''}</span>
             <span class="vendor">{rt.vendor}</span>
-            <span class="source">{rt.managed ? '托管' : '系统'}</span>
+            <span class="source">{rt.managed ? '托管' : rt.source === 'manual' ? '手动' : '系统'}</span>
           </div>
           <div class="java-path mono" title={rt.path}>{rt.path}</div>
         </div>
@@ -103,7 +122,7 @@
           >
             <span class="thumb"></span>
           </button>
-          {#if rt.managed}
+          {#if rt.managed || rt.source === 'manual'}
             <IconButton
               name="delete"
               label="删除"

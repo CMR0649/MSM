@@ -23,6 +23,7 @@ import (
 const (
 	SourceManaged = "managed"
 	SourceSystem  = "system"
+	SourceManual  = "manual"
 )
 
 var supportedMajors = []int{8, 16, 17, 21, 25}
@@ -98,6 +99,22 @@ func (m *Manager) Scan(ctx context.Context) ([]Runtime, error) {
 	runtimes := make([]Runtime, 0, 8)
 	runtimes = append(runtimes, scanManaged(m.javaRoot)...)
 	runtimes = append(runtimes, scanSystem(ctx, m.javaRoot)...)
+	for _, path := range m.cfg.Java.Manual {
+		if rt, err := inspectJava(ctx, path, SourceManual); err == nil {
+			runtimes = append(runtimes, *rt)
+		}
+	}
+	seenHomes := make(map[string]bool, len(runtimes))
+	deduped := runtimes[:0]
+	for _, rt := range runtimes {
+		key := strings.ToLower(filepath.Clean(rt.Home))
+		if seenHomes[key] {
+			continue
+		}
+		seenHomes[key] = true
+		deduped = append(deduped, rt)
+	}
+	runtimes = deduped
 
 	disabled := make(map[string]bool)
 	for _, id := range m.cfg.Java.Disabled {
@@ -155,6 +172,116 @@ func (m *Manager) SetDisabled(id string, disabled bool) error {
 		}
 	}
 	return nil
+}
+
+func (m *Manager) AddManual(ctx context.Context, path string) (*Runtime, error) {
+	rt, err := inspectJava(ctx, strings.TrimSpace(path), SourceManual)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.scanned {
+		// Populate the current list so duplicates and IDs are stable.
+		m.mu.Unlock()
+		_, _ = m.Scan(ctx)
+		m.mu.Lock()
+	}
+	for i := range m.runtimes {
+		if strings.EqualFold(m.runtimes[i].Home, rt.Home) {
+			return &m.runtimes[i], nil
+		}
+	}
+	found := false
+	for _, item := range m.cfg.Java.Manual {
+		if strings.EqualFold(item, rt.Path) || strings.EqualFold(item, rt.Home) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		m.cfg.Java.Manual = append(m.cfg.Java.Manual, rt.Path)
+		if err := m.cfg.Save(m.cfgPath); err != nil {
+			return nil, err
+		}
+	}
+	m.runtimes = append(m.runtimes, *rt)
+	return rt, nil
+}
+
+func (m *Manager) RemoveManual(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var target *Runtime
+	for i := range m.runtimes {
+		if m.runtimes[i].ID == id && m.runtimes[i].Source == SourceManual {
+			target = &m.runtimes[i]
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("manual java runtime not found")
+	}
+	next := m.runtimes[:0]
+	for _, rt := range m.runtimes {
+		if rt.ID != id {
+			next = append(next, rt)
+		}
+	}
+	m.runtimes = next
+	manual := m.cfg.Java.Manual[:0]
+	for _, item := range m.cfg.Java.Manual {
+		if !strings.EqualFold(item, target.Path) && !strings.EqualFold(item, target.Home) {
+			manual = append(manual, item)
+		}
+	}
+	m.cfg.Java.Manual = manual
+	clean := m.cfg.Java.Disabled[:0]
+	for _, item := range m.cfg.Java.Disabled {
+		if item != id {
+			clean = append(clean, item)
+		}
+	}
+	m.cfg.Java.Disabled = clean
+	return m.cfg.Save(m.cfgPath)
+}
+
+func inspectJava(ctx context.Context, path, source string) (*Runtime, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil, fmt.Errorf("请选择 Java 可执行文件")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		return nil, fmt.Errorf("Java 可执行文件不存在")
+	}
+	props := javaProperties(ctx, abs)
+	if props == nil || props["java.version"] == "" {
+		return nil, fmt.Errorf("无法读取 Java 版本")
+	}
+	major := majorFromVersion(props["java.version"])
+	if major == 0 {
+		return nil, fmt.Errorf("无法识别 Java 版本")
+	}
+	home := props["java.home"]
+	if home == "" {
+		home = filepath.Dir(filepath.Dir(abs))
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	return &Runtime{
+		ID: runtimeID(source, home), Kind: javaKind(home), Version: props["java.version"],
+		Major: major, LTS: isLTS(major), Vendor: props["java.vendor"],
+		Arch: props["os.arch"], Path: abs, Home: home, Source: source,
+	}, nil
 }
 
 func (m *Manager) Delete(id string) error {

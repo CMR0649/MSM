@@ -13,7 +13,8 @@
   let {
     open = $bindable(false),
     oncomplete,
-  }: { open?: boolean; oncomplete?: () => void } = $props()
+    oncancel,
+  }: { open?: boolean; oncomplete?: () => void; oncancel?: () => void } = $props()
 
   let mode = $state<Mode>('password')
   let password = $state('')
@@ -24,6 +25,20 @@
   let confirmed = $state(false)
   let busy = $state(false)
   let error = $state('')
+  let completed = false
+  let wasOpen = false
+
+  $effect(() => {
+    if (open) {
+      wasOpen = true
+      return
+    }
+    if (wasOpen) {
+      wasOpen = false
+      if (!completed) oncancel?.()
+      completed = false
+    }
+  })
 
   $effect(() => {
     if (!open) return
@@ -94,6 +109,7 @@
         password: mode === 'password' ? password : undefined,
         code: mode === 'totp' ? code.trim() : undefined,
       })
+      completed = true
       open = false
       oncomplete?.()
     } catch (err) {
