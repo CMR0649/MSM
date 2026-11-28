@@ -24,4 +24,4 @@ Windows 桌面版本可添加 `-ldflags="-H windowsgui"`，进一步避免启动
 
 本项目使用 GPL-3.0授权
 
-本项目使用 Noto Sans CJK、Maple Mono 并遵循其 OFL-1.1 协议
+本项目使用 Maple Mono 并遵循其 OFL-1.1 协议

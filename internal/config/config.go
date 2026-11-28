@@ -35,6 +35,7 @@ type Auth struct {
 
 type Java struct {
 	Disabled []string `json:"disabled,omitempty"`
+	Manual   []string `json:"manual,omitempty"`
 }
 
 type Config struct {
@@ -49,7 +50,7 @@ func Default() *Config {
 	return &Config{
 		Web: Web{
 			Enabled: false,
-			Listen:  "127.0.0.1",
+			Listen:  "0.0.0.0",
 			Port:    25580,
 		},
 		DownloadSource: "official",
@@ -91,7 +92,7 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.Web.Listen == "" {
-		cfg.Web.Listen = "127.0.0.1"
+		cfg.Web.Listen = "0.0.0.0"
 	}
 	if cfg.Web.Port == 0 {
 		cfg.Web.Port = 25580

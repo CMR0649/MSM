@@ -151,7 +151,7 @@
         {moreTarget.op ? '移除管理员权限' : '设为管理员'}
       </button>
       <button class="more-item" disabled={!!busy} onclick={() => moreTarget && act(moreTarget, moreTarget.banned ? 'unban' : 'ban')}>
-        <Icon name="delete" size={17} />
+        <Icon name={moreTarget.banned ? 'unlock' : 'lock'} size={17} />
         {moreTarget.banned ? '解除封禁' : '封禁'}
       </button>
       <button class="more-item" disabled={!moreTarget.online || !!busy} onclick={openMode}>
@@ -163,7 +163,7 @@
         disabled={!moreTarget.online || !!busy}
         onclick={() => moreTarget && act(moreTarget, 'kill')}
       >
-        <Icon name="stop" size={17} />
+        <Icon name="toxins" size={17} />
         杀死该玩家
       </button>
     </div>

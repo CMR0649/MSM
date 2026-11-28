@@ -1,27 +1,6 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Noto Sans CJK SC";
-  src: url("/fonts/NotoSansCJKsc-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Noto Sans CJK SC";
-  src: url("/fonts/NotoSansCJKsc-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Noto Sans CJK SC";
-  src: url("/fonts/NotoSansCJKsc-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
   font-family: "Maple Mono";
   src: url("/fonts/MapleMono-Regular.woff2") format("woff2");
   font-weight: 400;
@@ -30,10 +9,9 @@
 }
 
 :root {
-  --font-ui: "Noto Sans CJK SC", "Maple Mono", system-ui, -apple-system, "Segoe UI",
-    "Microsoft YaHei", sans-serif;
-  --font-mono: "Maple Mono", "Noto Sans CJK SC", ui-monospace, "Cascadia Mono", Consolas,
-    monospace;
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
+    sans-serif;
+  --font-mono: "Maple Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   --bg: #f3f3f3;
   --surface: #ffffff;

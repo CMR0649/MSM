@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/CMR0649/MSM/internal/auth"
 	"github.com/CMR0649/MSM/internal/java"
 )
 
@@ -31,6 +32,28 @@ func (a *App) handleJavaScan(w http.ResponseWriter, r *http.Request) {
 		"majors":   java.SupportedMajors(),
 		"runtimes": runtimes,
 	})
+}
+
+func (a *App) handleJavaPick(w http.ResponseWriter, r *http.Request) {
+	if !auth.IsLoopback(r) || a.openJavaFile == nil {
+		writeErr(w, http.StatusForbidden, "local_required", "仅桌面窗口可手动选择 Java")
+		return
+	}
+	path, err := a.openJavaFile()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "java_pick_failed", err.Error())
+		return
+	}
+	if strings.TrimSpace(path) == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"canceled": true})
+		return
+	}
+	rt, err := a.java.AddManual(r.Context(), path)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "java_add_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"canceled": false, "runtime": rt})
 }
 
 func (a *App) handleJavaRecommend(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +143,14 @@ func (a *App) handleJavaDelete(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "java_in_use", "该 Java 正在被运行中的服务器使用")
 			return
 		}
+	}
+	if target.Source == java.SourceManual {
+		if err := a.java.RemoveManual(r.PathValue("id")); err != nil {
+			writeErr(w, http.StatusBadRequest, "java_delete_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		return
 	}
 	if err := a.java.Delete(r.PathValue("id")); err != nil {
 		writeErr(w, http.StatusBadRequest, "java_delete_failed", err.Error())

@@ -77,7 +77,7 @@ func (a *App) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	listen := strings.TrimSpace(req.Listen)
 	if listen == "" {
-		listen = "127.0.0.1"
+		listen = "0.0.0.0"
 	}
 	previous := a.cfg.Web
 	a.cfg.Web.Enabled = req.Enabled

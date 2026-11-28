@@ -5,6 +5,7 @@ import type {
   ConsoleLine,
   FileEntry,
   JavaList,
+  JavaRuntime,
   ModEntry,
   PlayerInfo,
   JavaRecommendation,
@@ -253,6 +254,8 @@ export const api = {
 
   javaRuntimes: () => request<JavaList>('GET', '/java/runtimes'),
   scanJava: () => request<JavaList>('POST', '/java/scan', {}),
+  pickJava: () =>
+    request<{ canceled: boolean; runtime?: JavaRuntime }>('POST', '/java/manual/pick', {}),
   recommendJava: (mcVersion: string) =>
     request<JavaRecommendation>(
       'GET',

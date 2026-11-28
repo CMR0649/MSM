@@ -13,6 +13,11 @@ func runDesktop(app *server.App, url string) error {
 		Description: "Minecraft Java 版服务器管理器",
 	})
 	app.SetOpenExternal(wailsApp.Browser.OpenURL)
+	app.SetOpenJavaFile(func() (string, error) {
+		return wailsApp.Dialog.OpenFile().
+			SetTitle("选择 Java 可执行文件").
+			PromptForSingleSelection()
+	})
 	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "main",
 		Title:                      "Minecraft Server Manager",

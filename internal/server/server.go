@@ -37,6 +37,7 @@ type App struct {
 	localMu      sync.Mutex
 	localTokens  map[string]time.Time
 	openExternal func(string) error
+	openJavaFile func() (string, error)
 
 	webMu     sync.Mutex
 	webLn     net.Listener
@@ -74,11 +75,12 @@ func New(cfg *config.Config, cfgPath, shell, devURL string) *App {
 	return a
 }
 
-func (a *App) Shutdown()                             { a.store.Shutdown() }
-func (a *App) Auth() *auth.Manager                   { return a.auth }
-func (a *App) Java() *java.Manager                   { return a.java }
-func (a *App) Config() *config.Config                { return a.cfg }
-func (a *App) SetOpenExternal(fn func(string) error) { a.openExternal = fn }
+func (a *App) Shutdown()                                 { a.store.Shutdown() }
+func (a *App) Auth() *auth.Manager                       { return a.auth }
+func (a *App) Java() *java.Manager                       { return a.java }
+func (a *App) Config() *config.Config                    { return a.cfg }
+func (a *App) SetOpenExternal(fn func(string) error)     { a.openExternal = fn }
+func (a *App) SetOpenJavaFile(fn func() (string, error)) { a.openJavaFile = fn }
 
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -102,6 +104,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/settings/proxy", a.require(a.handleProxy))
 	mux.HandleFunc("GET /api/v1/java/runtimes", a.require(a.handleJavaRuntimes))
 	mux.HandleFunc("POST /api/v1/java/scan", a.require(a.handleJavaScan))
+	mux.HandleFunc("POST /api/v1/java/manual/pick", a.handleJavaPick)
 	mux.HandleFunc("GET /api/v1/java/recommend", a.require(a.handleJavaRecommend))
 	mux.HandleFunc("POST /api/v1/java/download", a.require(a.handleJavaDownload))
 	mux.HandleFunc("GET /api/v1/java/jobs/{id}", a.require(a.handleJavaJob))
