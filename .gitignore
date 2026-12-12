@@ -14,6 +14,7 @@
 /frontend/.interact.mjs
 /frontend/.mobile.mjs
 /frontend/.responsive.mjs
+/internal/web/dist/
 *.log
 
 # portable runtime data
